@@ -88,8 +88,9 @@
     <div><dt>BATCH SIZE</dt><dd>Maximum 15 students. More batches may be formed if needed</dd></div>
   </dl>
 
+  <p>Need help choosing subjects, or trying to register for a staff-assisted package? <a class="btn btn-outline" data-winter-enquiry href="https://wa.me/917797898999?text=Hello%20Ascend%2C%20I%20have%20a%20winter%20course%20question.">Ask about winter coaching on WhatsApp</a></p>
   <noscript><p class="wcr-alert error">This form needs JavaScript. Please call or WhatsApp 77978 98999 to register.</p></noscript>
-  <p class="wcr-alert info" id="wcrNotConfigured" hidden>Online registration is being set up and cannot be submitted yet. Please call or WhatsApp <a href="tel:+917797898999"><b>77978 98999</b></a> to register.</p>
+  <p class="wcr-alert info" id="wcrNotConfigured">If the form stays unavailable, <a href="tel:+917797898999">call 77978 98999</a> or <a href="https://wa.me/917797898999" target="_blank" rel="noopener">message Ascend on WhatsApp</a> for help with admission.</p>
 
   <section class="wcr-result" id="wcrResult" hidden tabindex="-1" aria-labelledby="wcrResultTitle">
     <h2 id="wcrResultTitle">Registration received</h2>
@@ -141,7 +142,7 @@
   </section>
 
   <form id="wcrForm" novalidate>
-  <fieldset id="wcrFields">
+  <fieldset id="wcrFields" disabled>
     <div class="hp-field" aria-hidden="true"><label for="wcrWebsite">Website</label><input id="wcrWebsite" name="website" tabindex="-1" autocomplete="off"></div>
 
     <section class="wcr-section" aria-labelledby="s1">
@@ -162,7 +163,7 @@
         <div class="wcr-field"><label for="className">Class <span class="req">*</span></label><select id="className" name="className" required><option value="">Select class</option><option value="10">Class 10</option><option value="12">Class 12</option></select></div>
         <div class="wcr-field"><label for="board">Board <span class="req">*</span></label><select id="board" name="board" required disabled><option value="">Select class first</option></select></div>
         <fieldset class="wcr-field full" id="courseWrap" hidden><legend class="wcr-legend">Course <span class="req">*</span></legend><div class="wcr-options" id="courseOptions"></div></fieldset>
-        <fieldset class="wcr-field full" id="subjectWrap" hidden><legend class="wcr-legend" id="subjectLegend">Subjects <span class="req">*</span></legend><div class="wcr-options two" id="subjectOptions"></div><p class="wcr-hint" id="subjectHint"></p><p class="wcr-msg" id="subjectMsg" role="alert"></p></fieldset>
+        <fieldset class="wcr-field full" id="subjectWrap" hidden><legend class="wcr-legend" id="subjectLegend">Subjects <span class="req">*</span></legend><div class="wcr-options two" id="subjectOptions"></div><p class="wcr-hint" id="subjectHint"></p><p class="wcr-hint">For CBSE 10 Complete in two subjects, optional Nepali or Class 12 Sociology, speak with the institute. <a class="text-link" target="_blank" rel="noopener noreferrer" data-winter-enquiry href="https://wa.me/917797898999?text=Hello%20Ascend%2C%20I%20have%20a%20winter%20course%20question.">Ask about winter coaching on WhatsApp</a> (opens in a new tab).</p><p class="wcr-msg" id="subjectMsg" role="alert"></p></fieldset>
         <div class="wcr-field full" id="preferredWrap" hidden><label for="preferredSubjects">Preferred subjects <span class="opt">(optional)</span></label><input id="preferredSubjects" name="preferredSubjects" maxlength="150" autocomplete="off" placeholder="For example, Mathematics and Science"><p class="wcr-hint">The institute will confirm the subjects with you.</p></div>
       </div>
     </section>
@@ -211,6 +212,7 @@
 <!-- Local MIT-licensed QR generator: no third-party service receives payment details. -->
 <script src="assets/qrcode-generator.js"></script>
 <script src="winter-application-pdf.js"></script>
-<script src="winter-crash-course-registration.js"></script>
+<script src="winter-crash-course-registration.js?v=20261129"></script>
+<script src="winter-enquiry-links.js" defer></script>
 </body>
 </html>

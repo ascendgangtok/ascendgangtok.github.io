@@ -34,8 +34,6 @@
   // Personal details and the completed application exist only in this tab's memory.
   let application = null, applicationBlob = null, applicationFile = null, pdfBusy = false;
 
-  if (!configured) $('wcrNotConfigured').hidden = false;
-
   // ---------- Course and subject selection ----------
   const boardsFor = {'10': ['CBSE', 'ICSE'], '12': ['CBSE']};
   const coursesFor = cls => Object.keys(WINTER_COURSES).filter(k => WINTER_COURSES[k].className === cls && WINTER_COURSES[k].board === boardEl.value);
@@ -431,4 +429,7 @@
   } catch (err) { /* ignore */ }
 
   updateBoards();
+  // Enable input only after the submit handler is attached and configuration is valid.
+  fields.disabled = !configured || !!saved;
+  $('wcrNotConfigured').hidden = configured || !!saved;
 })();

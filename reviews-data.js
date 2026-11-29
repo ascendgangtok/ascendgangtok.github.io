@@ -1,39 +1,8 @@
 /*
-  ASCEND COACHING INSTITUTE: STUDENT AND PARENT REVIEWS
-  --------------------------------------------
-  This is the ONLY file you need to edit to add, update or remove a
-  review shown on the website. The homepage, the Results & Testimonials
-  page and the Winter Crash Course page all read from this list.
-
-  Source: reviews posted on our Google Maps listing "Ascend Coaching,
-  Gangtok" (screenshots supplied by the institute, October 2026).
-  Copy the wording exactly as the reviewer wrote it, including spelling
-  and punctuation. Do not edit, polish or combine reviews.
-
-  For each review:
-    name     - Reviewer name exactly as shown on Google
-    rating   - Star rating the reviewer gave (1 to 5)
-    text     - Full review text, copied exactly
-    complete - true only when the full text is known. Truncated reviews
-               ("More" not expanded) must stay false and are never shown.
-    show     - Where the review appears:
-                 "home"    homepage and Results & Testimonials page
-                 "results" Results & Testimonials page only
-                 ""        kept for reference, not displayed
-    winter   - a number to show it on the Winter Crash Course page, in that
-               order (1 first). Leave it out to keep it off that page.
-               Only Rakha Rai's review is about winter coaching; the others
-               describe Ascend in general, so they carry no context note.
-    context  - optional short note shown above the review saying what it is
-               about (for example "About winter coaching"). Never use it to
-               suggest something the reviewer did not say.
-    permission - "pending" until the reviewer has agreed to their review
-               being shown on this website, then "granted".
-
-  Publication consent for the 12 complete reviews selected with show:"home"
-  or show:"results" was confirmed by the institute on 12 October 2026.
-  Only complete, selected reviews marked permission:"granted" are rendered,
-  in both local preview and production. Permission status stays internal.
+  Public website review data for Ascend Coaching Institute.
+  Add only complete reviews with recorded permission for this website.
+  Preserve the reviewer's wording, star rating, attribution and course context.
+  Record permission evidence privately with the institute.
 */
 const googleListingUrl = "https://maps.app.goo.gl/xoUGktQBaNF6AnrW9";
 const reviewsData = [
@@ -60,16 +29,5 @@ const reviewsData = [
   { name:"Tshering ongmu Sherpa", rating:5, complete:true, permission:"granted", show:"results",
     text:"It was a very nice coaching and the teachers are very cool" },
   { name:"Shanvi Rai", rating:5, complete:true, permission:"granted", show:"results",
-    text:"nice coaching will come here for boards" },
-  // Kept for reference, not displayed:
-  // Same wording as Akash Kumar Singh's review, so only one copy is shown.
-  { name:"Anjishnu Sarkar", rating:5, complete:true, permission:"pending", show:"",
-    text:"Very good Coaching centre and satisfied with the best teachers skills and the teachers are also very nice to students." },
-  { name:"Passang Ongmu Lepcha", rating:5, complete:true, permission:"pending", show:"",
-    text:"Best coaching centre in Gangtok 🙏👍" },
-  // Truncated in the screenshot. Do not show unless the full text is confirmed.
-  { name:"Punol Lepcha", rating:5, complete:false, permission:"pending", show:"",
-    text:"I prefer this coaching to every class 10 students for the winter course here it is an excellent coaching teachers are friendly too..." },
-  { name:"Aryan Gurung", rating:5, complete:false, permission:"pending", show:"",
-    text:"Very good experience\n\nAkshat is not attentive and Melvin.\n\nTeachers are very friendly." }
+    text:"nice coaching will come here for boards" }
 ];
