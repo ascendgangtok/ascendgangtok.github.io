@@ -523,3 +523,12 @@ Decisions approved by the institute on 19 November 2026.
   `registration_related/winter-course/Code.gs` version 3) is kept on
   branch `form-v3-pending`. It must be published only together with the
   Apps Script update described in `registration_related/winter-course/README.txt`.
+
+
+## December 2026: CBSE Class 12 Physics (042) Sample Question Papers (`physics/sample-papers/`)
+- Added `physics/sample-papers/index.html` (`https://ascendgangtok.com/physics/sample-papers`), matching the printed URL and QR codes inside the *Ascend Institute CBSE Class XII Physics Reference Textbook* (`pp. iii, viii, 14.13`).
+- Added seven print-ready A4 PDFs under `assets/question-papers/cbse/class-12/physics/`:
+  - `all-3-sample-papers-with-marking-schemes.pdf` (27 pages — complete companion booklet)
+  - `sample-question-paper-1.pdf`, `sample-question-paper-2.pdf`, `sample-question-paper-3.pdf` (5 pages each — standalone 3-hour timed question papers)
+  - `sample-question-paper-1-marking-scheme.pdf`, `sample-question-paper-2-marking-scheme.pdf`, `sample-question-paper-3-marking-scheme.pdf` (4 pages each — step-marked CBSE marking schemes)
+- Linked the Class 12 Physics sample papers from the `#cbse` section of `question-papers.html` and added `https://ascendgangtok.com/physics/sample-papers/` to `sitemap.xml`.
