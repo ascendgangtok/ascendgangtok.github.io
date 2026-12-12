@@ -9,5 +9,5 @@
   those stay strictly inside the private Google Sheet ("Settings" & "Students" tabs).
 */
 window.ASCEND_ATTENDANCE_CONFIG = {
-  ATTENDANCE_API_URL: ''
+  ATTENDANCE_API_URL: 'https://script.google.com/macros/s/AKfycbxf-MTxxs3GdoEvaHUUX75bBq89UDJ1nNMqoAmKhWr04YRJtWSqj8SAPUbaAtdj61uX/exec'
 };
