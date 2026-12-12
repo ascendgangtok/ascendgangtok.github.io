@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow, noarchive">
   <title>Attendance Portal | Ascend Coaching Institute Gangtok</title>
-  <meta name="description" content="Class-wise and subject-wise student attendance portal for Ascend Coaching Institute, Gangtok.">
+  <meta name="description" content="Class-wise, batch-wise, and subject-wise student attendance portal for Ascend Coaching Institute, Gangtok.">
   <meta name="theme-color" content="#ef1c24">
   <link rel="icon" type="image/png" href="../assets/favicon.png">
   <link rel="stylesheet" href="../styles.css">
@@ -20,9 +20,9 @@
     </a>
     <div class="att-header-actions" id="attHeaderActions" hidden>
       <div class="att-screen-nav" id="attScreenNav" hidden>
-        <button class="att-sm-btn" type="button" data-screen="admin" id="navAdminBtn" hidden>Admin</button>
+        <button class="att-sm-btn" type="button" data-screen="admin" id="navAdminBtn" hidden>Admin Panel</button>
         <button class="att-sm-btn" type="button" data-screen="teacher" id="navTeacherBtn" hidden>Mark Absentees</button>
-        <button class="att-sm-btn" type="button" data-screen="parent" id="navParentBtn">Parent Table</button>
+        <button class="att-sm-btn" type="button" data-screen="parent" id="navParentBtn">Parent View</button>
       </div>
       <button class="att-sm-btn" type="button" id="attRefreshBtn">Refresh</button>
       <button class="att-sm-btn" type="button" id="attLockBtn">Lock</button>
@@ -32,8 +32,8 @@
 
 <div class="att-demo-banner" id="attDemoBanner" hidden>
   <div class="shell att-demo-inner">
-    <span><b>Local Preview Mode:</b> Changes right now stay on this browser only until the 1-time cloud sync link is connected.</span>
-    <button class="att-link-btn" type="button" id="attExitDemoBtn">Exit Preview</button>
+    <span><b>Local Browser Preview:</b> Data right now is saved only on this computer. Connect the 1-time Google Web App link before sharing links to Teachers or Parents on other phones.</span>
+    <button class="att-link-btn" type="button" id="attExitDemoBtn">Connect Cloud Sync</button>
   </div>
 </div>
 
@@ -50,7 +50,10 @@
         <form id="attAuthForm" autocomplete="off">
           <label class="att-field">
             <span id="attAuthLabel">Access Code</span>
-            <input type="password" id="attCodeInput" required maxlength="48" placeholder="Enter access code">
+            <div class="att-pw-wrap">
+              <input type="password" id="attCodeInput" required maxlength="48" autocapitalize="characters" spellcheck="false" placeholder="Enter access code">
+              <button class="att-pw-toggle" type="button" id="attTogglePwBtn" aria-label="Show or hide code">Show</button>
+            </div>
           </label>
           <button class="btn btn-primary att-auth-submit" type="submit" id="attAuthSubmit">View Attendance</button>
         </form>
@@ -58,24 +61,34 @@
         <!-- First-Time Admin Activation Form (shown automatically once cloud URL is connected & uninitialized) -->
         <form id="attInitForm" autocomplete="off" hidden>
           <label class="att-field">
-            <span>Choose Admin PIN (Only for You)</span>
-            <input type="password" id="initAdminPin" required minlength="4" maxlength="48" placeholder="e.g. 987654">
+            <span>1. Choose Your Secret Admin PIN (Only for You)</span>
+            <input type="text" id="initAdminPin" required minlength="4" maxlength="48" autocapitalize="off" spellcheck="false" placeholder="e.g. AscendAdmin27">
           </label>
           <label class="att-field">
-            <span>Choose Parent &amp; Student Access Code (Shared)</span>
-            <input type="text" id="initParentCode" required minlength="4" maxlength="48" value="ASCEND2027">
+            <span>2. Parent &amp; Student Access Code (Shared with Parents)</span>
+            <input type="text" id="initParentCode" required minlength="4" maxlength="48" autocapitalize="characters" spellcheck="false" value="WCC2627" placeholder="e.g. WCC2627">
           </label>
           <label class="att-field">
-            <span>Choose Teacher PIN (For Faculty Only)</span>
-            <input type="text" id="initTeacherPin" required minlength="4" maxlength="48" placeholder="e.g. 122027">
+            <span>3. Teacher Code (Shared with Faculty)</span>
+            <input type="text" id="initTeacherPin" required minlength="4" maxlength="48" autocapitalize="characters" spellcheck="false" value="WCC202627" placeholder="e.g. WCC202627">
           </label>
-          <button class="btn btn-primary att-auth-submit" type="submit" id="attInitSubmit">Activate Attendance Portal</button>
+          <button class="btn btn-primary att-auth-submit" type="submit" id="attInitSubmit">Activate Live Attendance Portal</button>
         </form>
 
-        <!-- Shown in Admin Login before the 1-time cloud URL is pasted -->
+        <!-- Shown in Admin Login before the 1-time cloud URL is baked into attendance-config.js -->
         <div id="attUnconfiguredBox" class="att-setup-note" hidden>
-          <p><b>One-Time Cloud Storage Link Needed:</b> Deploy <code>Code.gs</code> once as a Google Web App so Teacher phones and Parent phones sync live (zero spreadsheet work needed).</p>
-          <button class="btn btn-outline att-auth-submit" type="button" id="attStartDemoBtn">Preview Admin, Teacher &amp; Parent Portal Now</button>
+          <p><b>One-Time Live Sync Setup (Required Once for Teacher &amp; Parent Phones):</b></p>
+          <ol class="att-setup-steps">
+            <li>Open <b>script.google.com</b> &rarr; <b>New project</b> &rarr; paste <code>Registration_and_Admin/Attendance_and_Marks_Portal/Code.gs</code> &rarr; Save.</li>
+            <li>Click <b>Deploy &rarr; New deployment &rarr; Web app</b> (<i>Execute as: Me</i>, <i>Who has access: Anyone</i>) and copy the <code>.../exec</code> URL.</li>
+            <li>Paste that <code>/exec</code> URL into <code>attendance/attendance-config.js</code> (or test it below &amp; share it to publish permanently).</li>
+          </ol>
+          <form id="attTempUrlForm" class="att-temp-url-form">
+            <input type="url" id="attTempUrlInput" placeholder="https://script.google.com/macros/s/.../exec" required>
+            <button class="btn btn-primary att-compact-btn" type="submit">Connect URL</button>
+          </form>
+          <div class="att-preview-divider"><span>or test layout on this computer first</span></div>
+          <button class="btn btn-outline att-auth-submit" type="button" id="attStartDemoBtn">Open Local Browser Preview (This Device Only)</button>
         </div>
 
         <div class="att-auth-switch" id="attRoleSwitchBar">
@@ -86,48 +99,153 @@
       </div>
     </section>
 
-    <!-- 2. Admin Control Panel (Manage Codes, WhatsApp Links, Students, Classes, Holidays & Marks on Website) -->
+    <!-- 2. Admin Control Panel (Students & Batches FIRST by default!) -->
     <section id="attAdminSection" hidden>
       <div class="att-topbar">
         <div class="att-title-block">
           <span class="eyebrow" id="attAdminSession">ADMIN CONTROL PANEL</span>
-          <h1>Manage Attendance &amp; Codes</h1>
+          <h1>Students, Batches &amp; Attendance</h1>
         </div>
         <div class="att-mode-tabs" id="attAdminTabs">
-          <button class="att-mode-tab is-active" type="button" data-admin-tab="codes">Codes &amp; Links</button>
-          <button class="att-mode-tab" type="button" data-admin-tab="students">Students &amp; Classes</button>
-          <button class="att-mode-tab" type="button" data-admin-tab="holidays">Holidays</button>
-          <button class="att-mode-tab" type="button" data-admin-tab="marks">Test Marks</button>
+          <button class="att-mode-tab is-active" type="button" data-admin-tab="students">1. Students &amp; Batches</button>
+          <button class="att-mode-tab" type="button" data-admin-tab="codes">2. Codes &amp; Share Links</button>
+          <button class="att-mode-tab" type="button" data-admin-tab="holidays">3. Holidays</button>
+          <button class="att-mode-tab" type="button" data-admin-tab="marks">4. Test Marks</button>
         </div>
       </div>
 
       <div id="attAdminAlert" hidden></div>
 
-      <!-- Admin Tab A: Codes & WhatsApp Share Links -->
-      <div id="adminTabCodes">
+      <!-- Admin Tab 1 (DEFAULT): Students & Classes / Batches -->
+      <div id="adminTabStudents">
         <div class="att-card">
-          <h2 class="att-sec-title">WhatsApp Links &amp; Active Codes</h2>
+          <div class="att-row-between" style="margin-bottom:12px">
+            <div>
+              <h2 class="att-sec-title" style="margin:0">Select Class &amp; Batch</h2>
+              <p class="att-help-line" id="admTotalSummary">Choose a Class / Batch below to add or view its students.</p>
+            </div>
+            <div class="att-btn-group">
+              <button class="btn btn-primary att-compact-btn" type="button" id="admNewClassBtn">+ Add New Class / Batch</button>
+              <button class="att-sm-btn" type="button" id="admEditClassBtn">Edit Selected Batch</button>
+            </div>
+          </div>
+
+          <!-- Quick Programme Filter -->
+          <div class="att-batch-filter" id="admProgFilter">
+            <button class="att-filter-chip is-active" type="button" data-prog-filter="ALL">All Batches</button>
+            <button class="att-filter-chip" type="button" data-prog-filter="Crash Course">Winter Crash Course</button>
+            <button class="att-filter-chip" type="button" data-prog-filter="Regular">Regular Batches</button>
+          </div>
+
+          <div class="att-pill-row" id="admClassPills"></div>
+
+          <!-- Create / Edit Class & Batch Form -->
+          <form id="admClassForm" class="att-subpanel" hidden>
+            <h3 class="att-subpanel-title" id="admClassFormTitle">Add New Class / Batch</h3>
+            <input type="hidden" id="admClsOriginalName" value="">
+            <div class="att-controls-grid att-batch-form-grid">
+              <div class="att-control">
+                <label for="admClsGroup">Class Name</label>
+                <input type="text" id="admClsGroup" required maxlength="60" placeholder="e.g. CBSE Class 10">
+              </div>
+              <div class="att-control">
+                <label for="admClsBatch">Batch Name</label>
+                <input type="text" id="admClsBatch" maxlength="60" placeholder="e.g. Winter Crash Course / Batch A / Regular Batch">
+              </div>
+              <div class="att-control">
+                <label for="admClsSubjects">Subjects (comma-separated)</label>
+                <input type="text" id="admClsSubjects" required maxlength="240" placeholder="Mathematics, Science, Social Science (SST), English">
+              </div>
+            </div>
+            <div style="margin-top:12px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap">
+              <button class="att-sm-btn" type="button" id="admDeleteClassBtn" style="color:#c8161d;border-color:#efc2c4">Delete This Class / Batch</button>
+              <div style="display:flex;gap:8px;margin-left:auto">
+                <button class="att-sm-btn" type="button" id="admCancelClassBtn">Cancel</button>
+                <button class="btn btn-primary att-compact-btn" type="submit" id="admSaveClassSubmit">Save Class / Batch</button>
+              </div>
+            </div>
+          </form>
+        </div>
+
+        <!-- Add Student Names into Selected Class & Batch -->
+        <div class="att-card" id="admAddStuCard">
+          <div class="att-row-between" style="margin-bottom:10px">
+            <h2 class="att-sec-title" id="admAddStuHeading" style="margin:0">Add Student Names</h2>
+            <div class="att-btn-group">
+              <button class="att-link-btn" type="button" id="admCheckAllSubsBtn">Select All Subjects</button>
+            </div>
+          </div>
+          <form id="admAddStudentsForm">
+            <div class="att-control" style="margin-bottom:12px">
+              <label for="admAddClassSelect">Class &amp; Batch for These Students</label>
+              <select id="admAddClassSelect"></select>
+            </div>
+            <div class="att-field" style="margin-bottom:10px">
+              <span>Enrolled Subjects for These Students (untick any subject a student does not take):</span>
+              <div class="att-check-row" id="admStuSubjectChecks" style="margin-top:6px"></div>
+            </div>
+            <label class="att-field">
+              <span>Write Student Name(s) — type one name, or paste an entire batch list (one student per line):</span>
+              <textarea id="admStuNames" rows="4" required placeholder="Aarav Sharma&#10;Pema Bhutia&#10;Rohan Rai&#10;Dichen Sherpa"></textarea>
+            </label>
+            <div class="att-row-between">
+              <span class="att-help-line">Tip: Numbers like "1. Aarav Sharma" are cleaned automatically when pasted.</span>
+              <button class="btn btn-primary att-compact-btn" type="submit" id="admAddStuSubmit">+ Add Student(s) to Batch</button>
+            </div>
+          </form>
+        </div>
+
+        <!-- Listed Students in Selected Class & Batch -->
+        <div class="att-card" id="admRosterCard">
+          <div class="att-row-between" style="margin-bottom:12px">
+            <div>
+              <h2 class="att-sec-title" id="admRosterHeading" style="margin:0">Student List</h2>
+              <div class="att-batch-filter" style="margin:8px 0 0" id="admRosterScopeBar">
+                <button class="att-filter-chip is-active" type="button" data-roster-scope="batch">Selected Class / Batch</button>
+                <button class="att-filter-chip" type="button" data-roster-scope="all">All Classes &amp; Batches</button>
+              </div>
+            </div>
+            <div class="att-btn-group">
+              <div class="att-search">
+                <input type="search" id="admRosterSearch" placeholder="Search student name..." aria-label="Search student name">
+              </div>
+              <button class="att-sm-btn" type="button" id="admPrintRosterBtn">Print List</button>
+            </div>
+          </div>
+          <div id="admRosterList"></div>
+        </div>
+      </div>
+
+      <!-- Admin Tab 2: Codes & WhatsApp Share Links -->
+      <div id="adminTabCodes" hidden>
+        <div id="admPreviewShareWarn" class="att-alert warn" hidden>
+          <b>Important:</b> You are currently in Local Browser Preview. Connect your 1-time Google Web App <code>/exec</code> URL first so links shared on WhatsApp work on Teachers' and Parents' phones.
+        </div>
+
+        <div class="att-card">
+          <h2 class="att-sec-title">WhatsApp Share Links &amp; Active Codes</h2>
+
           <div class="att-share-row">
             <div class="att-share-info">
-              <span class="att-tag">PARENTS &amp; STUDENTS</span>
-              <strong id="shareParentCodeDisplay">ASCEND2027</strong>
-              <small id="shareParentUrlDisplay">https://ascendgangtok.com/attendance</small>
+              <span class="att-tag is-red">TEACHERS ONLY (MARK ABSENTEES)</span>
+              <strong id="shareTeacherPinDisplay">—</strong>
+              <small id="shareTeacherUrlDisplay">https://ascendgangtok.com/attendance/?mode=teacher</small>
             </div>
             <div class="att-share-btns">
-              <button class="att-sm-btn" type="button" id="copyParentLinkBtn">Copy 1-Tap Link</button>
-              <button class="btn btn-primary att-compact-btn" type="button" id="copyParentMsgBtn">Copy WhatsApp Message</button>
+              <button class="att-sm-btn" type="button" id="copyTeacherLinkBtn">Copy 1-Tap Teacher Link</button>
+              <button class="btn btn-primary att-compact-btn" type="button" id="copyTeacherMsgBtn">Copy Teacher WhatsApp Message</button>
             </div>
           </div>
 
           <div class="att-share-row">
             <div class="att-share-info">
-              <span class="att-tag is-red">TEACHERS ONLY</span>
-              <strong id="shareTeacherPinDisplay">122027</strong>
-              <small id="shareTeacherUrlDisplay">https://ascendgangtok.com/attendance/?mode=teacher</small>
+              <span class="att-tag">PARENTS &amp; STUDENTS (VIEW ATTENDANCE)</span>
+              <strong id="shareParentCodeDisplay">—</strong>
+              <small id="shareParentUrlDisplay">https://ascendgangtok.com/attendance</small>
             </div>
             <div class="att-share-btns">
-              <button class="att-sm-btn" type="button" id="copyTeacherLinkBtn">Copy Teacher Link</button>
-              <button class="btn btn-primary att-compact-btn" type="button" id="copyTeacherMsgBtn">Copy Teacher Message</button>
+              <button class="att-sm-btn" type="button" id="copyParentLinkBtn">Copy 1-Tap Parent Link</button>
+              <button class="btn btn-primary att-compact-btn" type="button" id="copyParentMsgBtn">Copy Parent WhatsApp Message</button>
             </div>
           </div>
         </div>
@@ -137,15 +255,15 @@
           <form id="adminCodesForm" class="att-controls-grid">
             <div class="att-control">
               <label for="admParentCode">Parent &amp; Student Code</label>
-              <input type="text" id="admParentCode" required minlength="4" maxlength="48">
+              <input type="text" id="admParentCode" required minlength="4" maxlength="48" autocapitalize="characters" spellcheck="false">
             </div>
             <div class="att-control">
-              <label for="admTeacherPin">Teacher PIN</label>
-              <input type="text" id="admTeacherPin" required minlength="4" maxlength="48">
+              <label for="admTeacherPin">Teacher Code</label>
+              <input type="text" id="admTeacherPin" required minlength="4" maxlength="48" autocapitalize="characters" spellcheck="false">
             </div>
             <div class="att-control">
               <label for="admNewAdminPin">New Admin PIN (leave blank to keep)</label>
-              <input type="password" id="admNewAdminPin" maxlength="48" placeholder="Unchanged">
+              <input type="text" id="admNewAdminPin" maxlength="48" autocapitalize="off" spellcheck="false" placeholder="Unchanged">
             </div>
             <div style="grid-column:1/-1;display:flex;justify-content:flex-end">
               <button class="btn btn-primary att-compact-btn" type="submit">Update Codes</button>
@@ -154,63 +272,7 @@
         </div>
       </div>
 
-      <!-- Admin Tab B: Students & Classes -->
-      <div id="adminTabStudents" hidden>
-        <div class="att-card">
-          <div class="att-row-between">
-            <div class="att-pill-row" id="admClassPills"></div>
-            <button class="att-sm-btn" type="button" id="admToggleNewClassBtn">+ New / Edit Class</button>
-          </div>
-
-          <form id="admClassForm" class="att-subpanel" hidden>
-            <div class="att-controls-grid">
-              <div class="att-control">
-                <label for="admClsName">Class / Batch Name</label>
-                <input type="text" id="admClsName" required maxlength="80" placeholder="e.g. CBSE Class 9">
-              </div>
-              <div class="att-control">
-                <label for="admClsSubjects">Subjects (comma-separated)</label>
-                <input type="text" id="admClsSubjects" required maxlength="240" placeholder="Mathematics, Science, SST, English">
-              </div>
-              <div class="att-control">
-                <label for="admClsProg">Schedule Type</label>
-                <select id="admClsProg">
-                  <option value="Crash Course">Crash Course (10 Dec 2026 – 10 Feb 2027)</option>
-                  <option value="Regular">Regular Batch (Ongoing all year)</option>
-                </select>
-              </div>
-            </div>
-            <div style="margin-top:12px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap">
-              <button class="att-sm-btn" type="button" id="admDeleteClassBtn" style="color:#c8161d;border-color:#efc2c4">Delete This Class</button>
-              <div style="display:flex;gap:8px;margin-left:auto">
-                <button class="att-sm-btn" type="button" id="admCancelClassBtn">Cancel</button>
-                <button class="btn btn-primary att-compact-btn" type="submit">Save Class</button>
-              </div>
-            </div>
-          </form>
-        </div>
-
-        <div class="att-card">
-          <h2 class="att-sec-title" id="admAddStuHeading">Add Students</h2>
-          <form id="admAddStudentsForm">
-            <div class="att-check-row" id="admStuSubjectChecks"></div>
-            <label class="att-field" style="margin-top:12px">
-              <span>Student Name(s) — type one or paste an entire batch (one name per line)</span>
-              <textarea id="admStuNames" rows="4" required placeholder="Aarav Sharma&#10;Pema Bhutia&#10;Rohan Rai"></textarea>
-            </label>
-            <div style="display:flex;justify-content:flex-end">
-              <button class="btn btn-primary att-compact-btn" type="submit">Add Student(s)</button>
-            </div>
-          </form>
-        </div>
-
-        <div class="att-card">
-          <h2 class="att-sec-title" id="admRosterHeading">Enrolled Students</h2>
-          <div id="admRosterList"></div>
-        </div>
-      </div>
-
-      <!-- Admin Tab C: Holidays -->
+      <!-- Admin Tab 3: Holidays -->
       <div id="adminTabHolidays" hidden>
         <div class="att-card">
           <h2 class="att-sec-title">Add Holiday (Every Sunday is Excluded Automatically)</h2>
@@ -235,13 +297,13 @@
         </div>
       </div>
 
-      <!-- Admin Tab D: Test Marks -->
+      <!-- Admin Tab 4: Test Marks -->
       <div id="adminTabMarks" hidden>
         <div class="att-card">
           <h2 class="att-sec-title">Post Subject Test Marks</h2>
           <div class="att-controls-grid" style="grid-template-columns:repeat(5,minmax(0,1fr))">
             <div class="att-control">
-              <label for="admMkClass">Class</label>
+              <label for="admMkClass">Class / Batch</label>
               <select id="admMkClass"></select>
             </div>
             <div class="att-control">
@@ -336,7 +398,7 @@
       <div id="attParentAlert" hidden></div>
 
       <div class="att-card">
-        <div class="att-pill-row" id="attClassPills" role="tablist" aria-label="Select class"></div>
+        <div class="att-pill-row" id="attClassPills" role="tablist" aria-label="Select class and batch"></div>
         <div class="att-filter-bar">
           <div class="att-pill-row" id="attSubjectPills" role="tablist" aria-label="Select subject"></div>
           <div class="att-search">

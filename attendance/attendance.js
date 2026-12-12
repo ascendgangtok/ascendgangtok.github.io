@@ -2,31 +2,47 @@
   Ascend Coaching Institute — Website-Managed Attendance, Marks & Admin Portal
   ----------------------------------------------------------------------------
   - Parent / Student View: https://ascendgangtok.com/attendance (or ?code=...)
-  - Teacher Quick-Mark:    https://ascendgangtok.com/attendance/?mode=teacher
+  - Teacher Quick-Mark:    https://ascendgangtok.com/attendance/?mode=teacher (or ?mode=teacher&code=...)
   - Admin Login:           https://ascendgangtok.com/attendance/?mode=admin
-    (Manage codes, WhatsApp links, students, classes, holidays, and test marks
-    100% directly on the website — zero spreadsheet work ever!)
+    (Manage student names by Class & Batch, codes, WhatsApp links, holidays,
+    and test marks 100% directly on the website — zero spreadsheet work!)
 */
 (() => {
   'use strict';
 
+  const GAS_URL_RE = /^https:\/\/script\.google\.com\/macros\/s\/([A-Za-z0-9_-]{20,160})\/exec$/;
+  const SYNC_ID_RE = /^[A-Za-z0-9_-]{20,160}$/;
+  const STORAGE_API_OVERRIDE = 'ascend_att_api_url_override';
+  const STORAGE_PARENT_CODE = 'ascend_att_parent_code';
+  const STORAGE_TEACHER_PIN = 'ascend_att_teacher_pin';
+  const STORAGE_ADMIN_PIN = 'ascend_att_admin_pin';
+  const STORAGE_LAST_SEL = 'ascend_att_last_selection';
+  const STORAGE_DEMO_DB = 'ascend_att_local_preview_db_v2';
+  const TIMEOUT_MS = 25000;
+
   const cfg = window.ASCEND_ATTENDANCE_CONFIG || {};
   const isLocal = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
   const testHook = isLocal && window.__ATTENDANCE_TEST__ ? window.__ATTENDANCE_TEST__ : null;
-  const endpoint = testHook && testHook.url ? testHook.url : String(cfg.ATTENDANCE_API_URL || '').trim();
-  const isConfigured = Boolean(testHook) || /^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(endpoint);
-  const TIMEOUT_MS = 25000;
 
   if (location.protocol === 'http:' && !isLocal) {
     location.replace('https://' + location.host + location.pathname + location.search);
     return;
   }
 
-  const STORAGE_PARENT_CODE = 'ascend_att_parent_code';
-  const STORAGE_TEACHER_PIN = 'ascend_att_teacher_pin';
-  const STORAGE_ADMIN_PIN = 'ascend_att_admin_pin';
-  const STORAGE_LAST_SEL = 'ascend_att_last_selection';
-  const STORAGE_DEMO_DB = 'ascend_att_local_preview_db';
+  function resolveEndpoint() {
+    if (testHook && testHook.url) return testHook.url;
+    const fromCfg = String(cfg.ATTENDANCE_API_URL || '').trim();
+    if (GAS_URL_RE.test(fromCfg)) return fromCfg;
+    try {
+      const fromStore = String(localStorage.getItem(STORAGE_API_OVERRIDE) || '').trim();
+      if (GAS_URL_RE.test(fromStore)) return fromStore;
+    } catch (e) {}
+    return '';
+  }
+
+  function hasLiveEndpoint() {
+    return Boolean(testHook) || GAS_URL_RE.test(resolveEndpoint());
+  }
 
   const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const DAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -43,8 +59,15 @@
   const reqMode = params.get('mode');
   let authRole = reqMode === 'admin' ? 'admin' : (reqMode === 'teacher' ? 'teacher' : 'parent');
   const urlCode = (params.get('code') || '').trim();
-  if (urlCode) {
+  const urlSync = (params.get('sync') || '').trim();
+  if (urlSync && SYNC_ID_RE.test(urlSync) && authRole !== 'admin' && !GAS_URL_RE.test(String(cfg.ATTENDANCE_API_URL || '').trim())) {
+    try {
+      localStorage.setItem(STORAGE_API_OVERRIDE, 'https://script.google.com/macros/s/' + urlSync + '/exec');
+    } catch (e) {}
+  }
+  if (urlCode || urlSync) {
     params.delete('code');
+    params.delete('sync');
     const cleanQ = params.toString();
     history.replaceState(null, '', location.pathname + (cleanQ ? '?' + cleanQ : ''));
   }
@@ -55,9 +78,13 @@
   let activeScreen = 'parent'; // 'parent' | 'teacher' | 'admin'
   let portalData = null;
 
-  // Admin state
-  let admTab = 'codes';
+  // Admin state — Students & Batches is Tab #1 by default!
+  let admTab = 'students';
+  let admProgFilter = 'ALL';
   let admClass = '';
+  let admRosterScope = 'batch'; // 'batch' | 'all'
+  let admRosterQuery = '';
+  let editingStudentId = '';
 
   // Parent state
   let pTab = 'attendance';
@@ -76,29 +103,66 @@
   const yearEl = $('attYear');
   if (yearEl) yearEl.textContent = String(new Date().getFullYear());
 
+  // Show / Hide button for code input
+  $('attTogglePwBtn').addEventListener('click', () => {
+    const inp = $('attCodeInput');
+    const isPw = inp.type === 'password';
+    inp.type = isPw ? 'text' : 'password';
+    $('attTogglePwBtn').textContent = isPw ? 'Hide' : 'Show';
+  });
+
+  function cleanStudentName(raw) {
+    return String(raw || '')
+      .replace(/[\x00-\x1f]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/^(?:\d+[\.\)\-:]\s*|[-•*]\s*)/, '')
+      .trim();
+  }
+
+  function splitClassBatch(fullName) {
+    const s = String(fullName || '').trim();
+    if (s.indexOf('·') !== -1) {
+      const parts = s.split('·').map(p => p.trim()).filter(Boolean);
+      if (parts.length >= 2) {
+        if (/^regular$/i.test(parts[0])) return {classGroup: parts.slice(1).join(' · '), batchName: 'Regular Batch'};
+        return {classGroup: parts[0], batchName: parts.slice(1).join(' · ')};
+      }
+    }
+    return {classGroup: s, batchName: ''};
+  }
+
+  function composeClassLabel(classGroup, batchName, fallback) {
+    const cg = String(classGroup || '').trim();
+    const bn = String(batchName || '').trim();
+    if (cg && bn) return cg + ' · ' + bn;
+    if (cg) return cg;
+    return String(fallback || '').trim();
+  }
+
   // -------------------------------------------------------------------------
-  // Built-in Local Preview Engine (works instantly even before cloud URL paste)
+  // Built-in Local Browser Preview Engine (single-device preview)
   // -------------------------------------------------------------------------
   function defaultDemoDb() {
     return {
       sessionLabel: '2026–27',
       adminPin: '9999',
-      parentCode: 'ASCEND2027',
-      teacherPin: '122027',
-      nextSeq: 5,
+      parentCode: 'WCC2627',
+      teacherPin: 'WCC202627',
+      nextSeq: 0,
       classes: [
-        {name: 'CBSE Class 12 Science', subjects: ['Physics', 'Chemistry', 'Mathematics', 'Biology'], programme: 'Crash Course', startDate: '2026-12-10', endDate: '2027-02-10'},
-        {name: 'CBSE Class 10', subjects: ['Mathematics', 'Science', 'Social Science (SST)', 'English', 'Nepali'], programme: 'Crash Course', startDate: '2026-12-10', endDate: '2027-02-10'},
-        {name: 'CBSE Class 12 Humanities', subjects: ['History', 'Geography', 'Political Science', 'Economics', 'Sociology'], programme: 'Crash Course', startDate: '2026-12-10', endDate: '2027-02-10'},
-        {name: 'ICSE Class 10', subjects: ['Mathematics', 'Physics', 'Chemistry', 'Biology', 'Computer'], programme: 'Crash Course', startDate: '2026-12-10', endDate: '2027-02-10'},
-        {name: 'NEET', subjects: ['Physics', 'Chemistry', 'Biology'], programme: 'Crash Course', startDate: '2026-12-10', endDate: '2027-02-10'}
+        {name: 'CBSE Class 10 · Winter Crash Course', classGroup: 'CBSE Class 10', batchName: 'Winter Crash Course', subjects: ['Mathematics', 'Science', 'Social Science (SST)', 'English', 'Nepali'], programme: 'Crash Course', startDate: '', endDate: ''},
+        {name: 'CBSE Class 12 Science · Winter Crash Course', classGroup: 'CBSE Class 12 Science', batchName: 'Winter Crash Course', subjects: ['Physics', 'Chemistry', 'Mathematics', 'Biology'], programme: 'Crash Course', startDate: '', endDate: ''},
+        {name: 'CBSE Class 12 Humanities · Winter Crash Course', classGroup: 'CBSE Class 12 Humanities', batchName: 'Winter Crash Course', subjects: ['History', 'Geography', 'Political Science', 'Economics', 'Sociology'], programme: 'Crash Course', startDate: '', endDate: ''},
+        {name: 'ICSE Class 10 · Winter Crash Course', classGroup: 'ICSE Class 10', batchName: 'Winter Crash Course', subjects: ['Mathematics', 'Physics', 'Chemistry', 'Biology', 'Computer', 'Geography', 'History', 'Hindi'], programme: 'Crash Course', startDate: '', endDate: ''},
+        {name: 'NEET · Winter Crash Course', classGroup: 'NEET', batchName: 'Winter Crash Course', subjects: ['Physics', 'Chemistry', 'Biology'], programme: 'Crash Course', startDate: '', endDate: ''},
+        {name: 'CBSE Class 8 · Regular Batch', classGroup: 'CBSE Class 8', batchName: 'Regular Batch', subjects: ['Mathematics', 'Science', 'Social Science', 'English'], programme: 'Regular', startDate: '', endDate: ''},
+        {name: 'CBSE Class 9 · Regular Batch', classGroup: 'CBSE Class 9', batchName: 'Regular Batch', subjects: ['Mathematics', 'Science', 'Social Science', 'English'], programme: 'Regular', startDate: '', endDate: ''},
+        {name: 'CBSE Class 10 · Regular Batch', classGroup: 'CBSE Class 10', batchName: 'Regular Batch', subjects: ['Mathematics', 'Science', 'Social Science (SST)', 'English'], programme: 'Regular', startDate: '', endDate: ''},
+        {name: 'CBSE Class 11 Science · Regular Batch', classGroup: 'CBSE Class 11 Science', batchName: 'Regular Batch', subjects: ['Physics', 'Chemistry', 'Mathematics', 'Biology'], programme: 'Regular', startDate: '', endDate: ''},
+        {name: 'CBSE Class 12 Science · Regular Batch', classGroup: 'CBSE Class 12 Science', batchName: 'Regular Batch', subjects: ['Physics', 'Chemistry', 'Mathematics', 'Biology'], programme: 'Regular', startDate: '', endDate: ''}
       ],
-      students: [
-        {id: 'S0001', name: 'Aarav Sharma (Sample)', className: 'CBSE Class 12 Science', subjects: ['Physics', 'Chemistry', 'Mathematics']},
-        {id: 'S0002', name: 'Pema Bhutia (Sample)', className: 'CBSE Class 12 Science', subjects: ['Physics', 'Chemistry', 'Biology']},
-        {id: 'S0003', name: 'Rohan Rai (Sample)', className: 'CBSE Class 12 Science', subjects: ['Physics', 'Chemistry', 'Mathematics']},
-        {id: 'S0004', name: 'Dichen Sherpa (Sample)', className: 'CBSE Class 10', subjects: ['Mathematics', 'Science', 'Social Science (SST)', 'English']}
-      ],
+      students: [],
       holidays: [
         {date: '2026-12-25', name: 'Christmas', appliesTo: 'ALL'},
         {date: '2027-01-01', name: "New Year's Day", appliesTo: 'ALL'},
@@ -110,13 +174,10 @@
         {date: '2027-08-15', name: 'Independence Day', appliesTo: 'ALL'},
         {date: '2027-08-25', name: 'Janmashtami', appliesTo: 'ALL'},
         {date: '2027-10-06', name: 'Dasain', appliesTo: 'ALL'},
-        {date: '2027-10-29', name: 'Diwali', appliesTo: 'ALL'},
+        {date: '2027-10-29', name: 'Diwali (Tihar)', appliesTo: 'ALL'},
         {date: '2027-12-25', name: 'Christmas', appliesTo: 'ALL'}
       ],
-      records: [
-        {date: '2026-12-10', className: 'CBSE Class 12 Science', subject: 'Physics', absentIds: [], note: ''},
-        {date: '2026-12-11', className: 'CBSE Class 12 Science', subject: 'Physics', absentIds: ['S0002'], note: ''}
-      ],
+      records: [],
       marks: []
     };
   }
@@ -137,10 +198,16 @@
 
   function buildDemoState(db, role) {
     const allClasses = db.classes.map(c => {
+      const parsed = splitClassBatch(c.name);
       const stu = db.students.filter(s => s.className === c.name);
       const actSub = c.subjects.filter(sub => stu.some(s => s.subjects.indexOf(sub) !== -1));
       return {
-        name: c.name, programme: c.programme, startDate: c.startDate, endDate: c.endDate,
+        name: c.name,
+        classGroup: c.classGroup || parsed.classGroup,
+        batchName: c.batchName !== undefined ? c.batchName : parsed.batchName,
+        programme: c.programme || (/crash/i.test(c.name) ? 'Crash Course' : 'Regular'),
+        startDate: c.startDate || '',
+        endDate: c.endDate || '',
         allSubjects: c.subjects,
         subjects: role === 'admin' ? c.subjects : actSub,
         students: stu
@@ -176,26 +243,78 @@
     }
     if (act === 'save_class') {
       const subs = String(payload.subjects || '').split(',').map(s => s.trim()).filter(Boolean);
-      const prog = payload.programme === 'Crash Course' ? 'Crash Course' : 'Regular';
-      const ex = db.classes.find(c => c.name.toLowerCase() === payload.className.toLowerCase());
-      if (ex) { ex.name = payload.className; ex.subjects = subs; ex.programme = prog; ex.endDate = prog === 'Crash Course' ? '2027-02-10' : ''; }
-      else db.classes.push({name: payload.className, subjects: subs, programme: prog, startDate: '2026-12-10', endDate: prog === 'Crash Course' ? '2027-02-10' : ''});
+      const fullName = composeClassLabel(payload.classGroup, payload.batchName, payload.className);
+      if (!fullName || !subs.length) return {ok: false, message: 'Enter Class Name and at least one Subject.'};
+      const prog = /crash/i.test(payload.batchName || fullName) ? 'Crash Course' : 'Regular';
+      let ex = payload.originalName ? db.classes.find(c => c.name.toLowerCase() === payload.originalName.toLowerCase()) : null;
+      if (!ex) ex = db.classes.find(c => c.name.toLowerCase() === fullName.toLowerCase());
+      if (ex) {
+        const oldName = ex.name;
+        ex.name = fullName;
+        ex.classGroup = payload.classGroup || splitClassBatch(fullName).classGroup;
+        ex.batchName = payload.batchName || splitClassBatch(fullName).batchName;
+        ex.subjects = subs;
+        ex.programme = prog;
+        if (oldName !== fullName) {
+          db.students.forEach(s => { if (s.className === oldName) s.className = fullName; });
+          db.records.forEach(rc => { if (rc.className === oldName) rc.className = fullName; });
+          db.marks.forEach(m => { if (m.className === oldName) m.className = fullName; });
+        }
+      } else {
+        db.classes.push({
+          name: fullName,
+          classGroup: payload.classGroup || splitClassBatch(fullName).classGroup,
+          batchName: payload.batchName || splitClassBatch(fullName).batchName,
+          subjects: subs,
+          programme: prog,
+          startDate: '',
+          endDate: ''
+        });
+      }
       saveDemoDb(db);
-      const r = buildDemoState(db, 'admin'); r.notice = 'Saved class: ' + payload.className; return r;
+      const r = buildDemoState(db, 'admin');
+      r.savedClassName = fullName;
+      r.notice = 'Saved Class / Batch: ' + fullName + '.';
+      return r;
     }
     if (act === 'delete_class') {
       db.classes = db.classes.filter(c => c.name !== payload.className);
       db.students = db.students.filter(s => s.className !== payload.className);
+      db.records = db.records.filter(rc => rc.className !== payload.className);
+      db.marks = db.marks.filter(m => m.className !== payload.className);
       saveDemoDb(db);
-      const r = buildDemoState(db, 'admin'); r.notice = 'Removed class.'; return r;
+      const r = buildDemoState(db, 'admin'); r.notice = 'Removed Class / Batch.'; return r;
     }
     if (act === 'add_students') {
-      (payload.names || []).forEach(n => {
-        db.nextSeq = (db.nextSeq || 10) + 1;
-        db.students.push({id: 'S' + String(db.nextSeq).padStart(4, '0'), name: n, className: payload.className, subjects: payload.subjects});
+      let added = 0;
+      (payload.names || []).map(cleanStudentName).filter(Boolean).forEach(n => {
+        const ex = db.students.find(s => s.className === payload.className && s.name.toLowerCase() === n.toLowerCase());
+        if (ex) {
+          ex.subjects = payload.subjects;
+        } else {
+          db.nextSeq = (db.nextSeq || 0) + 1;
+          db.students.push({id: 'S' + String(db.nextSeq).padStart(4, '0'), name: n, className: payload.className, subjects: payload.subjects});
+          added++;
+        }
       });
       saveDemoDb(db);
-      const r = buildDemoState(db, 'admin'); r.notice = 'Added student(s).'; return r;
+      const r = buildDemoState(db, 'admin');
+      r.notice = 'Added ' + added + (added === 1 ? ' student' : ' students') + ' to ' + payload.className + '.';
+      return r;
+    }
+    if (act === 'update_student') {
+      const st = db.students.find(s => s.id === payload.studentId);
+      if (!st) return {ok: false, message: 'Student not found.'};
+      const nm = cleanStudentName(payload.name);
+      if (!nm) return {ok: false, message: 'Enter student name.'};
+      if (!payload.subjects || !payload.subjects.length) return {ok: false, message: 'Select at least one subject.'};
+      st.name = nm;
+      st.className = payload.className || st.className;
+      st.subjects = payload.subjects;
+      saveDemoDb(db);
+      const r = buildDemoState(db, 'admin');
+      r.notice = 'Updated student: ' + nm + '.';
+      return r;
     }
     if (act === 'remove_student') {
       db.students = db.students.filter(s => s.id !== payload.studentId);
@@ -227,7 +346,6 @@
     }
     if (act === 'mark') {
       db.records = db.records.filter(r => !(r.date === payload.date && r.className === payload.className && r.subject === payload.subject));
-      const c = db.classes.find(x => x.name === payload.className);
       const enr = db.students.filter(s => s.className === payload.className && s.subjects.indexOf(payload.subject) !== -1);
       const absNames = enr.filter(s => (payload.absentIds || []).indexOf(s.id) !== -1).map(s => s.name);
       if (!payload.clear) {
@@ -252,17 +370,18 @@
     if (testHook && typeof testHook.handler === 'function') {
       return await testHook.handler(payload);
     }
-    if (!isConfigured) {
+    const ep = resolveEndpoint();
+    if (!GAS_URL_RE.test(ep)) {
       return {
         ok: false,
         error: 'not_configured',
-        message: 'Cloud storage link is not connected yet. Open Admin Login below to preview the portal or connect your 1-time cloud link.'
+        message: 'Live Cloud Sync is not connected yet. Ask the institute Admin to connect the 1-time Google Web App /exec link in Admin Login.'
       };
     }
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
     try {
-      const res = await fetch(endpoint, {
+      const res = await fetch(ep, {
         method: 'POST',
         body: JSON.stringify(payload),
         signal: ctrl.signal,
@@ -358,23 +477,26 @@
   // Auth / First-Time Admin Setup / Demo Preview
   // -------------------------------------------------------------------------
   async function renderAuthCard() {
+    const configured = hasLiveEndpoint();
     $('roleParentLink').classList.toggle('is-current', authRole === 'parent');
     $('roleTeacherLink').classList.toggle('is-current', authRole === 'teacher');
     $('roleAdminLink').classList.toggle('is-current', authRole === 'admin');
 
     $('attInitForm').hidden = true;
     $('attAuthForm').hidden = false;
-    $('attUnconfiguredBox').hidden = !(authRole === 'admin' && !isConfigured);
+    $('attUnconfiguredBox').hidden = !(authRole === 'admin' && !configured);
+
+    // Always use alphanumeric text keyboard so codes like WCC2627 / WCC202627 work on mobile phones!
+    $('attCodeInput').inputMode = 'text';
 
     if (authRole === 'admin') {
       $('attAuthEyebrow').textContent = 'INSTITUTE ADMIN';
       $('attAuthTitle').textContent = 'Admin Login';
       $('attAuthLabel').textContent = 'Admin PIN';
       $('attCodeInput').placeholder = 'Enter Admin PIN';
-      $('attCodeInput').inputMode = 'text';
       $('attAuthSubmit').textContent = 'Open Admin Panel';
 
-      if (isConfigured) {
+      if (configured) {
         const st = await apiPost({action: 'status'});
         if (st && st.ok && st.initialized === false) {
           $('attAuthTitle').textContent = 'First-Time Admin Setup';
@@ -387,16 +509,14 @@
     } else if (authRole === 'teacher') {
       $('attAuthEyebrow').textContent = 'TEACHER QUICK ATTENDANCE';
       $('attAuthTitle').textContent = 'Mark Class Absentees';
-      $('attAuthLabel').textContent = 'Teacher PIN';
-      $('attCodeInput').placeholder = 'Enter Teacher PIN';
-      $('attCodeInput').inputMode = 'numeric';
+      $('attAuthLabel').textContent = 'Teacher Code';
+      $('attCodeInput').placeholder = 'Enter Teacher Code';
       $('attAuthSubmit').textContent = 'Open Teacher Sheet';
     } else {
       $('attAuthEyebrow').textContent = 'STUDENT ATTENDANCE';
       $('attAuthTitle').textContent = 'Attendance Portal';
       $('attAuthLabel').textContent = 'Access Code';
-      $('attCodeInput').placeholder = 'Enter access code';
-      $('attCodeInput').inputMode = 'text';
+      $('attCodeInput').placeholder = 'Enter Access Code';
       $('attAuthSubmit').textContent = 'View Attendance';
     }
   }
@@ -410,8 +530,21 @@
     });
   });
 
+  $('attTempUrlForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const val = $('attTempUrlInput').value.trim();
+    if (!GAS_URL_RE.test(val)) {
+      showAlert($('attAuthAlert'), 'error', 'Please paste a valid Google Apps Script Web App URL ending in /exec.');
+      return;
+    }
+    localStorage.setItem(STORAGE_API_OVERRIDE, val);
+    showAlert($('attAuthAlert'), 'ok', 'Cloud URL connected on this browser! Complete First-Time Admin Setup below (and paste this URL in chat to publish permanently for all phones).');
+    await renderAuthCard();
+  });
+
   $('attStartDemoBtn').addEventListener('click', async () => {
     demoMode = true;
+    admTab = 'students';
     $('attDemoBanner').hidden = false;
     activeCode = '9999';
     unlockedRole = 'admin';
@@ -423,6 +556,7 @@
   $('attExitDemoBtn').addEventListener('click', () => {
     demoMode = false;
     $('attDemoBanner').hidden = true;
+    authRole = 'admin';
     lockPortal();
   });
 
@@ -440,7 +574,7 @@
     const res = await apiPost({action: 'init_admin', adminPin, parentCode, teacherPin});
     busy = false;
     $('attInitSubmit').disabled = false;
-    $('attInitSubmit').textContent = 'Activate Attendance Portal';
+    $('attInitSubmit').textContent = 'Activate Live Attendance Portal';
 
     if (!res || !res.ok) {
       showAlert($('attAuthAlert'), 'error', (res && res.message) || 'Could not complete setup.');
@@ -448,6 +582,7 @@
     }
     activeCode = adminPin;
     unlockedRole = 'admin';
+    admTab = 'students';
     localStorage.setItem(STORAGE_ADMIN_PIN, adminPin);
     applyPortalData(res, true);
     showScreen('admin');
@@ -471,7 +606,7 @@
       if (res && res.needsSetup) {
         authRole = 'admin';
         renderAuthCard();
-        showAlert($('attAuthAlert'), 'warn', 'Set your Admin PIN, Parent Code, and Teacher PIN below to activate the portal.');
+        showAlert($('attAuthAlert'), 'warn', 'Set your Admin PIN, Parent Code, and Teacher Code below to activate the portal.');
         return;
       }
       if (role === 'admin') localStorage.removeItem(STORAGE_ADMIN_PIN);
@@ -483,12 +618,18 @@
 
     activeCode = code;
     unlockedRole = res.role || role;
-    if (unlockedRole === 'admin') localStorage.setItem(STORAGE_ADMIN_PIN, code);
-    else if (unlockedRole === 'teacher') localStorage.setItem(STORAGE_TEACHER_PIN, code);
-    else localStorage.setItem(STORAGE_PARENT_CODE, code);
+    const targetScreen = res.openScreen || unlockedRole;
+    if (unlockedRole === 'admin') {
+      admTab = 'students';
+      localStorage.setItem(STORAGE_ADMIN_PIN, code);
+    } else if (unlockedRole === 'teacher') {
+      localStorage.setItem(STORAGE_TEACHER_PIN, code);
+    } else {
+      localStorage.setItem(STORAGE_PARENT_CODE, code);
+    }
 
     applyPortalData(res, true);
-    showScreen(unlockedRole);
+    showScreen(targetScreen);
   }
 
   $('attAuthForm').addEventListener('submit', e => {
@@ -506,6 +647,7 @@
     activeCode = '';
     unlockedRole = '';
     portalData = null;
+    editingStudentId = '';
     $('attCodeInput').value = '';
     $('attHeaderActions').hidden = true;
     $('attAdminSection').hidden = true;
@@ -566,7 +708,7 @@
     $('attParentSession').textContent = sess;
 
     const allCls = data.classes || [];
-    const activeCls = allCls.filter(c => c.students && c.students.length > 0 && c.subjects && c.subjects.length > 0);
+    const activeCls = activeClassesForTeaching();
     let savedSel = {};
     try { savedSel = JSON.parse(localStorage.getItem(STORAGE_LAST_SEL) || '{}') || {}; } catch (e) {}
 
@@ -614,13 +756,23 @@
   }
 
   // -------------------------------------------------------------------------
-  // ADMIN CONTROL PANEL
+  // ADMIN CONTROL PANEL (1. Students & Batches First!)
   // -------------------------------------------------------------------------
   document.querySelectorAll('#attAdminTabs [data-admin-tab]').forEach(btn => {
     btn.addEventListener('click', () => {
       admTab = btn.dataset.adminTab;
       showAlert($('attAdminAlert'), '', '');
       renderAdminView();
+    });
+  });
+
+  document.querySelectorAll('#admProgFilter [data-prog-filter]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      admProgFilter = btn.dataset.progFilter;
+      document.querySelectorAll('#admProgFilter [data-prog-filter]').forEach(b => {
+        b.classList.toggle('is-active', b.dataset.progFilter === admProgFilter);
+      });
+      renderAdminStudents();
     });
   });
 
@@ -633,53 +785,472 @@
     document.querySelectorAll('#attAdminTabs [data-admin-tab]').forEach(b => {
       b.classList.toggle('is-active', b.dataset.adminTab === admTab);
     });
-    $('adminTabCodes').hidden = admTab !== 'codes';
     $('adminTabStudents').hidden = admTab !== 'students';
+    $('adminTabCodes').hidden = admTab !== 'codes';
     $('adminTabHolidays').hidden = admTab !== 'holidays';
     $('adminTabMarks').hidden = admTab !== 'marks';
 
-    if (admTab === 'codes') renderAdminCodes();
-    else if (admTab === 'students') renderAdminStudents();
+    if (admTab === 'students') renderAdminStudents();
+    else if (admTab === 'codes') renderAdminCodes();
     else if (admTab === 'holidays') renderAdminHolidays();
     else if (admTab === 'marks') renderAdminMarks();
   }
 
+  async function runAdminMutation(payload) {
+    if (busy) return null;
+    busy = true;
+    showAlert($('attAdminAlert'), '', '');
+    const res = await apiPost({...payload, code: activeCode});
+    busy = false;
+    if (!res || !res.ok) {
+      showAlert($('attAdminAlert'), 'error', (res && res.message) || 'Could not save changes.');
+      return res;
+    }
+    if (res.savedClassName) admClass = res.savedClassName;
+    applyPortalData(res, false);
+    if (res.notice) showAlert($('attAdminAlert'), 'ok', res.notice);
+    return res;
+  }
+
+  // Admin Tab 1: Students & Batches
+  function filteredAdminClasses() {
+    const all = portalData.classes || [];
+    if (admProgFilter === 'ALL') return all;
+    return all.filter(c => (c.programme || 'Regular') === admProgFilter);
+  }
+
+  function renderAdminStudents() {
+    const allClasses = portalData.classes || [];
+    const totalStudents = allClasses.reduce((sum, c) => sum + ((c.students || []).length), 0);
+    $('admTotalSummary').textContent = allClasses.length + ' Classes / Batches configured · ' + totalStudents + (totalStudents === 1 ? ' Student enrolled' : ' Students enrolled across all batches');
+
+    const visibleClasses = filteredAdminClasses();
+    const pills = $('admClassPills');
+    pills.replaceChildren();
+
+    if (!visibleClasses.some(c => c.name === admClass)) {
+      admClass = visibleClasses[0] ? visibleClasses[0].name : '';
+    }
+
+    visibleClasses.forEach(c => {
+      const count = (c.students || []).length;
+      const b = el('button', 'att-pill' + (c.name === admClass ? ' is-active' : ''), c.name + ' (' + count + ')');
+      b.type = 'button';
+      b.addEventListener('click', () => {
+        admClass = c.name;
+        editingStudentId = '';
+        $('admClassForm').hidden = true;
+        renderAdminStudents();
+      });
+      pills.append(b);
+    });
+
+    const cObj = allClasses.find(c => c.name === admClass);
+    $('admEditClassBtn').hidden = !cObj;
+    $('admAddStuCard').hidden = !cObj;
+    $('admRosterCard').hidden = !allClasses.length;
+
+    const addSel = $('admAddClassSelect');
+    if (addSel) {
+      addSel.replaceChildren();
+      allClasses.forEach(c => {
+        const count = (c.students || []).length;
+        addSel.append(new Option(c.name + ' (' + count + ' enrolled)', c.name, c.name === admClass, c.name === admClass));
+      });
+    }
+
+    if (!cObj) {
+      pills.append(el('div', 'att-empty', 'No batches in this filter. Click "+ Add New Class / Batch" above.'));
+      if (allClasses.length) renderAdminBatchRoster(null);
+      return;
+    }
+
+    $('admAddStuHeading').textContent = 'Add Student Names to ' + cObj.name;
+    const checks = $('admStuSubjectChecks');
+    checks.replaceChildren();
+    (cObj.allSubjects || cObj.subjects || []).forEach(sub => {
+      const lbl = el('label', 'att-check-chip');
+      const inp = document.createElement('input');
+      inp.type = 'checkbox';
+      inp.value = sub;
+      inp.checked = true;
+      lbl.append(inp, document.createTextNode(sub));
+      checks.append(lbl);
+    });
+
+    renderAdminBatchRoster(cObj);
+  }
+
+  function renderAdminBatchRoster(cObj) {
+    const allClasses = portalData.classes || [];
+    const showAll = admRosterScope === 'all' || !cObj;
+    document.querySelectorAll('#admRosterScopeBar [data-roster-scope]').forEach(b => {
+      b.classList.toggle('is-active', b.dataset.rosterScope === (showAll ? 'all' : 'batch'));
+    });
+
+    const rawEntries = [];
+    if (showAll) {
+      allClasses.forEach(c => {
+        (c.students || []).forEach(s => rawEntries.push({stu: s, cls: c}));
+      });
+    } else if (cObj) {
+      (cObj.students || []).forEach(s => rawEntries.push({stu: s, cls: cObj}));
+    }
+
+    const entries = rawEntries.filter(({stu, cls}) =>
+      !admRosterQuery ||
+      stu.name.toLowerCase().indexOf(admRosterQuery) !== -1 ||
+      cls.name.toLowerCase().indexOf(admRosterQuery) !== -1
+    );
+
+    const scopeLabel = showAll ? 'All Classes & Batches' : cObj.name;
+    $('admRosterHeading').textContent = 'Student List — ' + scopeLabel + ' (' + rawEntries.length + (rawEntries.length === 1 ? ' Student)' : ' Students)');
+
+    const box = $('admRosterList');
+    box.replaceChildren();
+    if (!rawEntries.length) {
+      box.append(el('div', 'att-empty', showAll
+        ? 'No students enrolled in any batch yet. Select a Class & Batch above, write or paste student names, and click "+ Add Student(s) to Batch".'
+        : 'No students listed in ' + cObj.name + ' yet. Write or paste student names in the box above and click "+ Add Student(s) to Batch".'));
+      return;
+    }
+    if (!entries.length) {
+      box.append(el('div', 'att-empty', 'No student matching "' + admRosterQuery + '" in ' + scopeLabel + '.'));
+      return;
+    }
+
+    const wrap = el('div', 'att-table-wrap');
+    const table = el('table', 'att-table');
+    const thead = el('thead');
+    const hr = el('tr');
+    hr.append(
+      el('th', 'col-idx', '#'),
+      el('th', 'col-name', 'Student Name'),
+      el('th', 'col-left', 'Class'),
+      el('th', 'col-left', 'Batch'),
+      el('th', 'col-left', 'Enrolled Subjects'),
+      el('th', '', 'Actions')
+    );
+    thead.append(hr);
+
+    const tbody = el('tbody');
+    entries.forEach(({stu, cls}, idx) => {
+      const parsed = splitClassBatch(cls.name);
+      const classLabel = cls.classGroup || parsed.classGroup || cls.name;
+      const batchLabel = (cls.batchName !== undefined ? cls.batchName : parsed.batchName) || '—';
+
+      const tr = el('tr');
+      tr.append(
+        el('td', 'col-idx', String(idx + 1).padStart(2, '0')),
+        el('td', 'col-name', stu.name),
+        el('td', 'col-left', classLabel),
+        el('td', 'col-left', batchLabel),
+        el('td', 'col-left', (stu.subjects || []).join(', '))
+      );
+
+      const actTd = el('td');
+      const actWrap = el('div', 'att-roster-actions');
+      const editBtn = el('button', 'att-sm-btn', editingStudentId === stu.id ? 'Close' : 'Edit');
+      editBtn.type = 'button';
+      editBtn.addEventListener('click', () => {
+        editingStudentId = editingStudentId === stu.id ? '' : stu.id;
+        renderAdminBatchRoster(cObj);
+      });
+
+      const delBtn = el('button', 'att-sm-btn', 'Remove');
+      delBtn.type = 'button';
+      delBtn.style.color = '#c8161d';
+      delBtn.addEventListener('click', () => {
+        if (window.confirm('Remove ' + stu.name + ' from ' + cls.name + '?')) {
+          runAdminMutation({action: 'remove_student', studentId: stu.id});
+        }
+      });
+
+      actWrap.append(editBtn, delBtn);
+      actTd.append(actWrap);
+      tr.append(actTd);
+      tbody.append(tr);
+
+      // Inline Edit Panel Row
+      if (editingStudentId === stu.id) {
+        const editTr = el('tr');
+        const editTd = document.createElement('td');
+        editTd.colSpan = 6;
+        editTd.style.textAlign = 'left';
+        editTd.style.background = '#f9fafc';
+        editTd.append(buildStudentEditBox(stu, cls));
+        editTr.append(editTd);
+        tbody.append(editTr);
+      }
+    });
+
+    table.append(thead, tbody);
+    wrap.append(table);
+    box.append(wrap);
+  }
+
+  function buildStudentEditBox(stu, currentClassObj) {
+    const panel = el('div', 'att-stu-edit-box');
+    const grid = el('div', 'att-controls-grid');
+    grid.style.gridTemplateColumns = '1.2fr 1.2fr';
+
+    const nameCtrl = el('div', 'att-control');
+    const nameLbl = el('label', '', 'Student Name');
+    const nameInp = document.createElement('input');
+    nameInp.type = 'text';
+    nameInp.value = stu.name;
+    nameCtrl.append(nameLbl, nameInp);
+
+    const clsCtrl = el('div', 'att-control');
+    const clsLbl = el('label', '', 'Class & Batch');
+    const clsSel = document.createElement('select');
+    (portalData.classes || []).forEach(c => {
+      const opt = new Option(c.name, c.name, c.name === currentClassObj.name, c.name === currentClassObj.name);
+      clsSel.append(opt);
+    });
+    clsCtrl.append(clsLbl, clsSel);
+    grid.append(nameCtrl, clsCtrl);
+
+    const subField = el('div', 'att-field');
+    subField.style.marginTop = '10px';
+    subField.style.marginBottom = '10px';
+    subField.append(el('span', '', 'Enrolled Subjects:'));
+    const subRow = el('div', 'att-check-row');
+
+    function populateEditSubjects(targetClassName, keepSelected) {
+      subRow.replaceChildren();
+      const targetObj = (portalData.classes || []).find(c => c.name === targetClassName) || currentClassObj;
+      const avail = targetObj.allSubjects || targetObj.subjects || [];
+      avail.forEach(sub => {
+        const chip = el('label', 'att-check-chip');
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.value = sub;
+        cb.checked = keepSelected ? keepSelected.indexOf(sub) !== -1 : true;
+        chip.append(cb, document.createTextNode(sub));
+        subRow.append(chip);
+      });
+    }
+
+    populateEditSubjects(currentClassObj.name, stu.subjects || []);
+    clsSel.addEventListener('change', () => {
+      populateEditSubjects(clsSel.value, null);
+    });
+    subField.append(subRow);
+
+    const btnRow = el('div', 'att-btn-group');
+    btnRow.style.justifyContent = 'flex-end';
+    const cancelBtn = el('button', 'att-sm-btn', 'Cancel');
+    cancelBtn.type = 'button';
+    cancelBtn.addEventListener('click', () => {
+      editingStudentId = '';
+      renderAdminBatchRoster(currentClassObj);
+    });
+    const saveBtn = el('button', 'btn btn-primary att-compact-btn', 'Save Student Changes');
+    saveBtn.type = 'button';
+    saveBtn.addEventListener('click', async () => {
+      const chosen = Array.from(subRow.querySelectorAll('input:checked')).map(i => i.value);
+      const res = await runAdminMutation({
+        action: 'update_student',
+        studentId: stu.id,
+        name: nameInp.value,
+        className: clsSel.value,
+        subjects: chosen
+      });
+      if (res && res.ok) {
+        editingStudentId = '';
+        renderAdminStudents();
+      }
+    });
+
+    btnRow.append(cancelBtn, saveBtn);
+    panel.append(grid, subField, btnRow);
+    return panel;
+  }
+
+  $('admAddClassSelect').addEventListener('change', e => {
+    admClass = e.target.value;
+    editingStudentId = '';
+    $('admClassForm').hidden = true;
+    const chosen = (portalData && portalData.classes || []).find(c => c.name === admClass);
+    if (chosen && admProgFilter !== 'ALL' && (chosen.programme || 'Regular') !== admProgFilter) {
+      admProgFilter = 'ALL';
+      document.querySelectorAll('#admProgFilter [data-prog-filter]').forEach(b => {
+        b.classList.toggle('is-active', b.dataset.progFilter === 'ALL');
+      });
+    }
+    renderAdminStudents();
+  });
+
+  document.querySelectorAll('#admRosterScopeBar [data-roster-scope]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      admRosterScope = btn.dataset.rosterScope;
+      const cObj = (portalData && portalData.classes || []).find(c => c.name === admClass) || null;
+      renderAdminBatchRoster(cObj);
+    });
+  });
+
+  $('admPrintRosterBtn').addEventListener('click', () => window.print());
+
+  $('admRosterSearch').addEventListener('input', e => {
+    admRosterQuery = e.target.value.trim().toLowerCase();
+    const cObj = (portalData && portalData.classes || []).find(c => c.name === admClass) || null;
+    renderAdminBatchRoster(cObj);
+  });
+
+  $('admCheckAllSubsBtn').addEventListener('click', () => {
+    document.querySelectorAll('#admStuSubjectChecks input[type="checkbox"]').forEach(cb => { cb.checked = true; });
+  });
+
+  // Separate "+ Add New Class / Batch" vs "Edit Selected Batch" buttons!
+  $('admNewClassBtn').addEventListener('click', () => {
+    const form = $('admClassForm');
+    $('admClassFormTitle').textContent = 'Add New Class / Batch';
+    $('admClsOriginalName').value = '';
+    $('admClsGroup').value = '';
+    $('admClsBatch').value = admProgFilter === 'Regular' ? 'Regular Batch' : 'Winter Crash Course';
+    $('admClsSubjects').value = '';
+    $('admDeleteClassBtn').hidden = true;
+    form.hidden = false;
+    $('admClsGroup').focus();
+  });
+
+  $('admEditClassBtn').addEventListener('click', () => {
+    const cObj = (portalData.classes || []).find(c => c.name === admClass);
+    if (!cObj) return;
+    const parsed = splitClassBatch(cObj.name);
+    $('admClassFormTitle').textContent = 'Edit Class / Batch — ' + cObj.name;
+    $('admClsOriginalName').value = cObj.name;
+    $('admClsGroup').value = cObj.classGroup || parsed.classGroup;
+    $('admClsBatch').value = cObj.batchName !== undefined ? cObj.batchName : parsed.batchName;
+    $('admClsSubjects').value = (cObj.allSubjects || cObj.subjects || []).join(', ');
+    $('admDeleteClassBtn').hidden = false;
+    $('admClassForm').hidden = false;
+  });
+
+  $('admCancelClassBtn').addEventListener('click', () => { $('admClassForm').hidden = true; });
+
+  $('admClassForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const cg = $('admClsGroup').value.trim();
+    const bn = $('admClsBatch').value.trim();
+    const fullName = composeClassLabel(cg, bn, cg);
+    const res = await runAdminMutation({
+      action: 'save_class',
+      originalName: $('admClsOriginalName').value.trim(),
+      classGroup: cg,
+      batchName: bn,
+      className: fullName,
+      subjects: $('admClsSubjects').value
+    });
+    if (res && res.ok) {
+      admProgFilter = 'ALL';
+      document.querySelectorAll('#admProgFilter [data-prog-filter]').forEach(b => {
+        b.classList.toggle('is-active', b.dataset.progFilter === 'ALL');
+      });
+      admClass = res.savedClassName || fullName;
+      $('admClassForm').hidden = true;
+      renderAdminStudents();
+    }
+  });
+
+  $('admDeleteClassBtn').addEventListener('click', async () => {
+    if (!admClass) return;
+    if (!window.confirm('Delete "' + admClass + '" and all students inside this batch?')) return;
+    const res = await runAdminMutation({action: 'delete_class', className: admClass});
+    if (res && res.ok) {
+      $('admClassForm').hidden = true;
+      renderAdminStudents();
+    }
+  });
+
+  $('admAddStudentsForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const names = $('admStuNames').value.split(/\r?\n/).map(cleanStudentName).filter(Boolean);
+    if (!names.length) {
+      showAlert($('attAdminAlert'), 'error', 'Please enter at least one student name.');
+      return;
+    }
+    const subjects = Array.from(document.querySelectorAll('#admStuSubjectChecks input:checked')).map(i => i.value);
+    if (!subjects.length) {
+      showAlert($('attAdminAlert'), 'error', 'Please tick at least one subject for these students.');
+      return;
+    }
+    const res = await runAdminMutation({
+      action: 'add_students',
+      className: admClass,
+      names: names,
+      subjects: subjects
+    });
+    if (res && res.ok) $('admStuNames').value = '';
+  });
+
+  // Admin Tab 2: Codes & WhatsApp Share Links
+  function buildShareUrl(mode, codeVal) {
+    const base = portalBaseUrl();
+    const q = new URLSearchParams();
+    if (mode === 'teacher') q.set('mode', 'teacher');
+    if (codeVal) q.set('code', codeVal);
+    if (!demoMode && !GAS_URL_RE.test(String(cfg.ATTENDANCE_API_URL || '').trim())) {
+      const m = resolveEndpoint().match(GAS_URL_RE);
+      if (m && m[1]) q.set('sync', m[1]);
+    }
+    const qs = q.toString();
+    return base + (qs ? '?' + qs : '');
+  }
+
+  function buildManualUrl(mode) {
+    const base = portalBaseUrl();
+    const q = new URLSearchParams();
+    if (mode === 'teacher') q.set('mode', 'teacher');
+    if (!demoMode && !GAS_URL_RE.test(String(cfg.ATTENDANCE_API_URL || '').trim())) {
+      const m = resolveEndpoint().match(GAS_URL_RE);
+      if (m && m[1]) q.set('sync', m[1]);
+    }
+    const qs = q.toString();
+    return base + (qs ? '?' + qs : '');
+  }
+
   function renderAdminCodes() {
     const ac = portalData.adminConfig || {parentCode: '', teacherPin: ''};
-    const base = portalBaseUrl();
+    $('admPreviewShareWarn').hidden = !demoMode;
     $('shareParentCodeDisplay').textContent = 'Code: ' + ac.parentCode;
-    $('shareParentUrlDisplay').textContent = base;
-    $('shareTeacherPinDisplay').textContent = 'PIN: ' + ac.teacherPin;
-    $('shareTeacherUrlDisplay').textContent = base + '?mode=teacher';
+    $('shareParentUrlDisplay').textContent = buildShareUrl('parent', ac.parentCode || '');
+    $('shareTeacherPinDisplay').textContent = 'Code: ' + ac.teacherPin;
+    $('shareTeacherUrlDisplay').textContent = buildShareUrl('teacher', ac.teacherPin || '');
     $('admParentCode').value = ac.parentCode;
     $('admTeacherPin').value = ac.teacherPin;
     $('admNewAdminPin').value = '';
   }
 
-  $('copyParentLinkBtn').addEventListener('click', e => {
-    const ac = portalData.adminConfig || {};
-    copyText(portalBaseUrl() + '?code=' + encodeURIComponent(ac.parentCode || ''), e.currentTarget);
-  });
-
-  $('copyParentMsgBtn').addEventListener('click', e => {
-    const ac = portalData.adminConfig || {};
-    const base = portalBaseUrl();
-    const msg = 'Ascend Coaching Institute — Student Attendance Portal\n' +
-      'Direct Link: ' + base + '?code=' + encodeURIComponent(ac.parentCode || '') + '\n' +
-      '(Or open ' + base + ' and enter Access Code: ' + (ac.parentCode || '') + ')';
-    copyText(msg, e.currentTarget);
-  });
-
   $('copyTeacherLinkBtn').addEventListener('click', e => {
-    copyText(portalBaseUrl() + '?mode=teacher', e.currentTarget);
+    const ac = portalData.adminConfig || {};
+    copyText(buildShareUrl('teacher', ac.teacherPin || ''), e.currentTarget);
   });
 
   $('copyTeacherMsgBtn').addEventListener('click', e => {
     const ac = portalData.adminConfig || {};
-    const msg = 'Ascend Faculty — Quick Absentee Entry\n' +
-      'Link: ' + portalBaseUrl() + '?mode=teacher\n' +
-      'Teacher PIN: ' + (ac.teacherPin || '') + '\n' +
-      '(All students start Present by default — tap only absentees and press Save.)';
+    const oneTap = buildShareUrl('teacher', ac.teacherPin || '');
+    const manual = buildManualUrl('teacher');
+    const msg = 'Ascend Coaching Institute — Teacher Attendance Entry\n' +
+      '1-Tap Direct Link: ' + oneTap + '\n' +
+      '(Or open ' + manual + ' and enter Teacher Code: ' + (ac.teacherPin || '') + ')\n' +
+      'All students start Present by default — tap only the absentees and press Save Attendance.';
+    copyText(msg, e.currentTarget);
+  });
+
+  $('copyParentLinkBtn').addEventListener('click', e => {
+    const ac = portalData.adminConfig || {};
+    copyText(buildShareUrl('parent', ac.parentCode || ''), e.currentTarget);
+  });
+
+  $('copyParentMsgBtn').addEventListener('click', e => {
+    const ac = portalData.adminConfig || {};
+    const oneTap = buildShareUrl('parent', ac.parentCode || '');
+    const manual = buildManualUrl('parent');
+    const msg = 'Ascend Coaching Institute — Student Attendance Portal\n' +
+      '1-Tap Direct Link: ' + oneTap + '\n' +
+      '(Or open ' + manual + ' and enter Access Code: ' + (ac.parentCode || '') + ')';
     copyText(msg, e.currentTarget);
   });
 
@@ -698,139 +1269,7 @@
     }
   });
 
-  async function runAdminMutation(payload) {
-    if (busy) return null;
-    busy = true;
-    showAlert($('attAdminAlert'), '', '');
-    const res = await apiPost({...payload, code: activeCode});
-    busy = false;
-    if (!res || !res.ok) {
-      showAlert($('attAdminAlert'), 'error', (res && res.message) || 'Could not save changes.');
-      return res;
-    }
-    applyPortalData(res, false);
-    if (res.notice) showAlert($('attAdminAlert'), 'ok', res.notice);
-    return res;
-  }
-
-  // Admin Tab B: Students & Classes
-  function renderAdminStudents() {
-    const classes = portalData.classes || [];
-    const pills = $('admClassPills');
-    pills.replaceChildren();
-    if (!classes.some(c => c.name === admClass)) admClass = classes[0] ? classes[0].name : '';
-
-    classes.forEach(c => {
-      const count = (c.students || []).length;
-      const b = el('button', 'att-pill' + (c.name === admClass ? ' is-active' : ''), c.name + (count ? ' (' + count + ')' : ''));
-      b.type = 'button';
-      b.addEventListener('click', () => {
-        admClass = c.name;
-        $('admClassForm').hidden = true;
-        renderAdminStudents();
-      });
-      pills.append(b);
-    });
-
-    const cObj = classes.find(c => c.name === admClass);
-    if (!cObj) {
-      $('admRosterList').replaceChildren(el('div', 'att-empty', 'Create a class above to add students.'));
-      return;
-    }
-
-    $('admAddStuHeading').textContent = 'Add Students to ' + cObj.name;
-    const checks = $('admStuSubjectChecks');
-    checks.replaceChildren();
-    (cObj.allSubjects || cObj.subjects || []).forEach(sub => {
-      const lbl = el('label', 'att-check-chip');
-      const inp = document.createElement('input');
-      inp.type = 'checkbox';
-      inp.value = sub;
-      inp.checked = true;
-      lbl.append(inp, document.createTextNode(sub));
-      checks.append(lbl);
-    });
-
-    const students = cObj.students || [];
-    $('admRosterHeading').textContent = cObj.name + ' · Enrolled Students (' + students.length + ')';
-    const list = $('admRosterList');
-    list.replaceChildren();
-    if (!students.length) {
-      list.append(el('div', 'att-empty', 'No students added to ' + cObj.name + ' yet. Paste student names above.'));
-      return;
-    }
-    students.forEach((stu, i) => {
-      const row = el('div', 'att-list-row');
-      const main = el('div', 'att-list-main');
-      main.append(
-        el('b', '', String(i + 1).padStart(2, '0') + '. ' + stu.name),
-        el('span', '', stu.subjects.join(' · '))
-      );
-      const del = el('button', 'att-sm-btn', 'Remove');
-      del.type = 'button';
-      del.addEventListener('click', () => {
-        runAdminMutation({action: 'remove_student', studentId: stu.id});
-      });
-      row.append(main, del);
-      list.append(row);
-    });
-  }
-
-  $('admToggleNewClassBtn').addEventListener('click', () => {
-    const form = $('admClassForm');
-    const cObj = (portalData.classes || []).find(c => c.name === admClass);
-    if (form.hidden) {
-      $('admClsName').value = cObj ? cObj.name : '';
-      $('admClsSubjects').value = cObj ? (cObj.allSubjects || cObj.subjects || []).join(', ') : '';
-      $('admClsProg').value = cObj && cObj.programme === 'Regular' ? 'Regular' : 'Crash Course';
-      $('admDeleteClassBtn').hidden = !cObj;
-      form.hidden = false;
-    } else {
-      form.hidden = true;
-    }
-  });
-
-  $('admCancelClassBtn').addEventListener('click', () => { $('admClassForm').hidden = true; });
-
-  $('admClassForm').addEventListener('submit', async e => {
-    e.preventDefault();
-    const className = $('admClsName').value.trim();
-    const res = await runAdminMutation({
-      action: 'save_class',
-      className: className,
-      subjects: $('admClsSubjects').value,
-      programme: $('admClsProg').value
-    });
-    if (res && res.ok) {
-      admClass = className;
-      $('admClassForm').hidden = true;
-      renderAdminStudents();
-    }
-  });
-
-  $('admDeleteClassBtn').addEventListener('click', async () => {
-    if (!admClass) return;
-    const res = await runAdminMutation({action: 'delete_class', className: admClass});
-    if (res && res.ok) {
-      $('admClassForm').hidden = true;
-      renderAdminStudents();
-    }
-  });
-
-  $('admAddStudentsForm').addEventListener('submit', async e => {
-    e.preventDefault();
-    const names = $('admStuNames').value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
-    const subjects = Array.from(document.querySelectorAll('#admStuSubjectChecks input:checked')).map(i => i.value);
-    const res = await runAdminMutation({
-      action: 'add_students',
-      className: admClass,
-      names: names,
-      subjects: subjects
-    });
-    if (res && res.ok) $('admStuNames').value = '';
-  });
-
-  // Admin Tab C: Holidays
+  // Admin Tab 3: Holidays
   function renderAdminHolidays() {
     const hols = portalData.holidays || [];
     const list = $('admHolidayList');
@@ -867,7 +1306,7 @@
     }
   });
 
-  // Admin Tab D: Marks
+  // Admin Tab 4: Marks
   function renderAdminMarks() {
     const classes = activeClassesForTeaching();
     const clsSel = $('admMkClass');
@@ -876,7 +1315,7 @@
     if (!classes.length) {
       clsSel.append(new Option('Add students first', ''));
       subSel.replaceChildren(new Option('—', ''));
-      $('admMarksEntryList').replaceChildren(el('div', 'att-empty', 'Add students in Students & Classes tab first.'));
+      $('admMarksEntryList').replaceChildren(el('div', 'att-empty', 'Add students in "1. Students & Batches" first.'));
       return;
     }
     classes.forEach(c => clsSel.append(new Option(c.name, c.name)));
@@ -968,7 +1407,7 @@
       classSel.append(new Option('No students enrolled yet', ''));
       subjSel.replaceChildren(new Option('—', ''));
       $('attMarkRollWrap').hidden = true;
-      showAlert($('attMarkHolidayNotice'), 'warn', 'Open Admin → Students & Classes to add students first.');
+      showAlert($('attMarkHolidayNotice'), 'warn', 'No student lists have been added yet. Ask Admin to add students under "1. Students & Batches".');
       return;
     }
 
@@ -1136,7 +1575,7 @@
     subjPills.replaceChildren();
 
     if (!classes.length) {
-      $('attTableWrap').replaceChildren(el('div', 'att-empty', 'Attendance records will appear here once classes begin.'));
+      $('attTableWrap').replaceChildren(el('div', 'att-empty', 'Attendance records will appear here once student batches are enrolled.'));
       return;
     }
     if (!classes.some(c => c.name === pClass)) pClass = classes[0].name;
@@ -1335,11 +1774,14 @@
   // Initial Boot
   // -------------------------------------------------------------------------
   renderAuthCard();
-  if (urlCode && isConfigured) {
+  if (urlCode && hasLiveEndpoint()) {
     unlockWithCode(urlCode, authRole, false);
-  } else if (isConfigured) {
+  } else if (hasLiveEndpoint()) {
     if (authRole === 'admin' && localStorage.getItem(STORAGE_ADMIN_PIN)) unlockWithCode(localStorage.getItem(STORAGE_ADMIN_PIN), 'admin', true);
-    else if (authRole === 'teacher' && localStorage.getItem(STORAGE_TEACHER_PIN)) unlockWithCode(localStorage.getItem(STORAGE_TEACHER_PIN), 'teacher', true);
-    else if (authRole === 'parent' && localStorage.getItem(STORAGE_PARENT_CODE)) unlockWithCode(localStorage.getItem(STORAGE_PARENT_CODE), 'parent', true);
+    else if (authRole === 'teacher' && (localStorage.getItem(STORAGE_TEACHER_PIN) || localStorage.getItem(STORAGE_ADMIN_PIN))) unlockWithCode(localStorage.getItem(STORAGE_TEACHER_PIN) || localStorage.getItem(STORAGE_ADMIN_PIN), 'teacher', true);
+    else if (authRole === 'parent') {
+      const saved = localStorage.getItem(STORAGE_ADMIN_PIN) || localStorage.getItem(STORAGE_TEACHER_PIN) || localStorage.getItem(STORAGE_PARENT_CODE);
+      if (saved) unlockWithCode(saved, 'parent', true);
+    }
   }
 })();
