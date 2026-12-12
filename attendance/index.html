@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <title>Attendance Portal | Ascend Coaching Institute Gangtok</title>
+  <meta name="description" content="Class-wise and subject-wise student attendance portal for Ascend Coaching Institute, Gangtok.">
+  <meta name="theme-color" content="#ef1c24">
+  <link rel="icon" type="image/png" href="../assets/favicon.png">
+  <link rel="stylesheet" href="../styles.css">
+  <link rel="stylesheet" href="attendance.css">
+</head>
+<body data-page="attendance">
+<header class="site-header att-header">
+  <div class="shell nav-wrap">
+    <a class="brand" href="../" aria-label="Ascend Coaching Institute home">
+      <img src="../assets/ascend-logo-header.png" alt="Ascend Coaching Institute logo" width="700" height="170">
+      <div class="brand-text"><span class="brand-name">ASCEND COACHING INSTITUTE</span><span class="brand-location">Daragoan, Gangtok - 737102</span></div>
+    </a>
+    <div class="att-header-actions" id="attHeaderActions" hidden>
+      <span class="att-role-pill" id="attRoleBadge">Attendance</span>
+      <button class="att-sm-btn" type="button" id="attSwitchViewBtn" hidden>View Table</button>
+      <button class="att-sm-btn" type="button" id="attRefreshBtn">Refresh</button>
+      <button class="att-sm-btn" type="button" id="attLockBtn">Lock</button>
+    </div>
+  </div>
+</header>
+
+<main class="att-main">
+  <div class="shell">
+    <!-- 1. Locked Passcode / Teacher PIN Screen -->
+    <section class="att-auth-wrap" id="attAuthSection">
+      <div class="att-auth-card">
+        <span class="eyebrow" id="attAuthEyebrow">STUDENT ATTENDANCE</span>
+        <h1 id="attAuthTitle">Attendance Portal</h1>
+        <div id="attAuthAlert" hidden></div>
+        <form id="attAuthForm" autocomplete="off">
+          <label class="att-field">
+            <span id="attAuthLabel">Access Code</span>
+            <input type="password" id="attCodeInput" required maxlength="64" placeholder="Enter access code">
+          </label>
+          <button class="btn btn-primary att-auth-submit" type="submit" id="attAuthSubmit">View Attendance</button>
+        </form>
+        <div class="att-auth-switch">
+          <span id="attAuthHint">Shared with enrolled parents &amp; students</span>
+          <button class="att-link-btn" type="button" id="attToggleRoleBtn">Teacher Login →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. Teacher Quick-Mark View (All Present by Default; Tap Absentees) -->
+    <section id="attTeacherSection" hidden>
+      <div class="att-topbar">
+        <div class="att-title-block">
+          <span class="eyebrow" id="attTeacherSession">SESSION 2026–27</span>
+          <h1>Mark Class Absentees</h1>
+        </div>
+      </div>
+
+      <div id="attTeacherAlert" hidden></div>
+
+      <div class="att-card">
+        <div class="att-controls-grid">
+          <div class="att-control">
+            <label for="attMarkDate">Date</label>
+            <input type="date" id="attMarkDate">
+          </div>
+          <div class="att-control">
+            <label for="attMarkClass">Class / Batch</label>
+            <select id="attMarkClass"></select>
+          </div>
+          <div class="att-control">
+            <label for="attMarkSubject">Subject</label>
+            <select id="attMarkSubject"></select>
+          </div>
+        </div>
+
+        <div id="attMarkHolidayNotice" style="margin-top:14px" hidden></div>
+
+        <div id="attMarkRollWrap">
+          <div class="att-teacher-bar">
+            <div class="att-counts" id="attMarkCounts"></div>
+            <div style="display:flex;align-items:center;gap:12px">
+              <span id="attSavedState" style="font-size:12px;font-weight:800;color:#117a43"></span>
+              <button class="att-link-btn" type="button" id="attResetPresentBtn" hidden>Mark All Present</button>
+            </div>
+          </div>
+
+          <div class="att-tap-list" id="attTapList"></div>
+
+          <div class="att-save-bar">
+            <input class="att-note-input" type="text" id="attMarkNote" maxlength="80" placeholder="Teacher initials / topic (optional)">
+            <div class="att-save-actions">
+              <button class="att-sm-btn" type="button" id="attClearDateBtn" hidden>Clear Record</button>
+              <button class="btn btn-primary" type="button" id="attSaveBtn">Save Attendance</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. Parent & Student Clean Attendance (+ Future Marks) View -->
+    <section id="attParentSection" hidden>
+      <div class="att-topbar">
+        <div class="att-title-block">
+          <span class="eyebrow" id="attParentSession">SESSION 2026–27</span>
+          <h1 id="attParentHeading">Class Attendance</h1>
+        </div>
+        <div class="att-mode-tabs" id="attDataTabs" hidden>
+          <button class="att-mode-tab is-active" type="button" data-tab="attendance">Attendance</button>
+          <button class="att-mode-tab" type="button" data-tab="marks">Test Marks</button>
+        </div>
+      </div>
+
+      <div id="attParentAlert" hidden></div>
+
+      <div class="att-card">
+        <div class="att-pill-row" id="attClassPills" role="tablist" aria-label="Select class"></div>
+        <div class="att-filter-bar">
+          <div class="att-pill-row" id="attSubjectPills" role="tablist" aria-label="Select subject"></div>
+          <div class="att-search">
+            <input type="search" id="attSearchInput" placeholder="Search student name..." aria-label="Search student name">
+          </div>
+        </div>
+      </div>
+
+      <div class="att-card" id="attTableCard">
+        <div class="att-meta-strip">
+          <div id="attTableTitle"></div>
+          <div class="att-legend" id="attTableLegend">
+            <i><span class="badge-p">P</span> Present</i>
+            <i><span class="badge-a">A</span> Absent</i>
+          </div>
+        </div>
+        <div class="att-table-wrap" id="attTableWrap"></div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<footer class="att-mini-footer">
+  <div class="shell">
+    <span>© <span id="attYear">2026</span> Ascend Coaching Institute · Near Indian Post Office, Daragoan, Tadong, Gangtok</span>
+    <span><a href="tel:+917797898999" style="font-weight:800;color:var(--ink)">77978 98999</a> · <a href="../" style="font-weight:800;color:var(--red)">ascendgangtok.com</a></span>
+  </div>
+</footer>
+
+<script src="attendance-config.js"></script>
+<script src="attendance.js"></script>
+</body>
+</html>

@@ -531,4 +531,10 @@ Decisions approved by the institute on 19 November 2026.
   - `all-3-sample-papers-with-marking-schemes.pdf` (27 pages — complete companion booklet)
   - `sample-question-paper-1.pdf`, `sample-question-paper-2.pdf`, `sample-question-paper-3.pdf` (5 pages each — standalone 3-hour timed question papers)
   - `sample-question-paper-1-marking-scheme.pdf`, `sample-question-paper-2-marking-scheme.pdf`, `sample-question-paper-3-marking-scheme.pdf` (4 pages each — step-marked CBSE marking schemes)
-- Linked the Class 12 Physics sample papers from the `#cbse` section of `question-papers.html` and added `https://ascendgangtok.com/physics/sample-papers/` to `sitemap.xml`.
+- Linked the Class 12 Physics sample papers from the `#board-papers` section of `question-papers.html` and added `https://ascendgangtok.com/physics/sample-papers/` to `sitemap.xml`.
+
+
+## Unlisted Attendance & Test Marks Portal (`attendance/`)
+- `attendance/index.html` (`https://ascendgangtok.com/attendance`) is an unlisted portal shared directly with teachers (`?mode=teacher`) and enrolled parents/students (`?code=...` or passcode entry).
+- Marked `noindex, nofollow, noarchive` and intentionally omitted from public navigation, `sitemap.xml`, and `robots.txt`.
+- Zero student names, passcodes, or attendance records sit in this GitHub repository: all data and access codes live in a private Google Sheet served by a separate Google Apps Script Web App (`../Registration_and_Admin/Attendance_and_Marks_Portal/Code.gs`). Paste the deployed Web App `/exec` URL into `attendance/attendance-config.js`.
