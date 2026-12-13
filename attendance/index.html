@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#ef1c24">
   <link rel="icon" type="image/png" href="../assets/favicon.png">
   <link rel="stylesheet" href="../styles.css">
-  <link rel="stylesheet" href="attendance.css?v=4">
+  <link rel="stylesheet" href="attendance.css?v=5">
 </head>
 <body data-page="attendance">
 <header class="site-header att-header">
@@ -108,9 +108,10 @@
         </div>
         <div class="att-mode-tabs" id="attAdminTabs">
           <button class="att-mode-tab is-active" type="button" data-admin-tab="students">1. Students &amp; Batches</button>
-          <button class="att-mode-tab" type="button" data-admin-tab="codes">2. Codes &amp; Share Links</button>
-          <button class="att-mode-tab" type="button" data-admin-tab="holidays">3. Holidays</button>
-          <button class="att-mode-tab" type="button" data-admin-tab="marks">4. Test Marks</button>
+          <button class="att-mode-tab" type="button" data-admin-tab="teachers">2. Teachers</button>
+          <button class="att-mode-tab" type="button" data-admin-tab="codes">3. Codes &amp; Share Links</button>
+          <button class="att-mode-tab" type="button" data-admin-tab="holidays">4. Holidays</button>
+          <button class="att-mode-tab" type="button" data-admin-tab="marks">5. Test Marks</button>
         </div>
       </div>
 
@@ -138,6 +139,7 @@
           </div>
 
           <div class="att-pill-row" id="admClassPills"></div>
+          <div class="att-faculty-strip" id="admBatchFacultyBar" hidden></div>
 
           <!-- Create / Edit Class & Batch Form -->
           <form id="admClassForm" class="att-subpanel" hidden>
@@ -216,7 +218,52 @@
         </div>
       </div>
 
-      <!-- Admin Tab 2: Codes & WhatsApp Share Links -->
+      <!-- Admin Tab 2: Teachers & Subject Faculty -->
+      <div id="adminTabTeachers" hidden>
+        <div class="att-card">
+          <div class="att-row-between" style="margin-bottom:14px">
+            <div>
+              <h2 class="att-sec-title" style="margin:0">Teachers &amp; Subject Allocation</h2>
+              <p class="att-help-line" id="admTeacherSummary">Subject teachers shown across Mark Attendance, Batch Tables, and Student Report Cards.</p>
+            </div>
+            <div class="att-btn-group">
+              <button class="btn btn-primary att-compact-btn" type="button" id="admNewTeacherBtn">+ Add Teacher</button>
+              <button class="att-sm-btn" type="button" id="admPrintTeachersBtn">Print Faculty List</button>
+            </div>
+          </div>
+
+          <form id="admTeacherForm" class="att-subpanel" hidden>
+            <h3 class="att-subpanel-title" id="admTeacherFormTitle">Add Teacher</h3>
+            <input type="hidden" id="admTchrId" value="">
+            <div class="att-controls-grid att-batch-form-grid">
+              <div class="att-control">
+                <label for="admTchrName">Teacher Name (with Mr. / Ms. / Dr.)</label>
+                <input type="text" id="admTchrName" required maxlength="80" placeholder="e.g. Mr. Mani K. Chettri">
+              </div>
+              <div class="att-control">
+                <label for="admTchrQual">Qualification (shown in brackets, optional)</label>
+                <input type="text" id="admTchrQual" maxlength="80" placeholder="e.g. M.Sc., Ph.D. Scholar">
+              </div>
+              <div class="att-control">
+                <label for="admTchrSubjects">Subject(s) Teaching</label>
+                <input type="text" id="admTchrSubjects" required maxlength="120" placeholder="e.g. Physics">
+              </div>
+            </div>
+            <div class="att-field" style="margin-top:12px;margin-bottom:10px">
+              <span>Assign to Class / Batch Subjects (tick the batch subjects taught by this teacher):</span>
+              <div id="admTchrAssignChecks" class="att-tchr-assign-grid" style="margin-top:8px"></div>
+            </div>
+            <div style="margin-top:12px;display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap">
+              <button class="att-sm-btn" type="button" id="admCancelTeacherBtn">Cancel</button>
+              <button class="btn btn-primary att-compact-btn" type="submit">Save Teacher</button>
+            </div>
+          </form>
+
+          <div id="admTeachersList"></div>
+        </div>
+      </div>
+
+      <!-- Admin Tab 3: Codes & WhatsApp Share Links -->
       <div id="adminTabCodes" hidden>
         <div id="admPreviewShareWarn" class="att-alert warn" hidden>
           <b>Important:</b> You are currently in Local Browser Preview. Connect your 1-time Google Web App <code>/exec</code> URL first so links shared on WhatsApp work on Teachers' and Parents' phones.
@@ -345,7 +392,7 @@
       <div id="attTeacherAlert" hidden></div>
 
       <div class="att-card">
-        <div class="att-controls-grid">
+        <div class="att-controls-grid is-four">
           <div class="att-control">
             <label for="attMarkDate">Date</label>
             <input type="date" id="attMarkDate">
@@ -357,6 +404,10 @@
           <div class="att-control">
             <label for="attMarkSubject">Subject</label>
             <select id="attMarkSubject"></select>
+          </div>
+          <div class="att-control">
+            <label for="attMarkTeacher">Teacher</label>
+            <select id="attMarkTeacher"></select>
           </div>
         </div>
 
@@ -374,7 +425,7 @@
           <div class="att-tap-list" id="attTapList"></div>
 
           <div class="att-save-bar">
-            <input class="att-note-input" type="text" id="attMarkNote" maxlength="80" placeholder="Teacher initials / topic (optional)">
+            <input class="att-note-input" type="text" id="attMarkNote" maxlength="80" placeholder="Topic covered / class note (optional)">
             <div class="att-save-actions">
               <button class="att-sm-btn" type="button" id="attClearDateBtn" hidden>Clear Record</button>
               <button class="btn btn-primary" type="button" id="attSaveBtn">Save Attendance</button>
@@ -427,6 +478,7 @@
           <span class="att-subject-bar-label" id="attSubjectBarLabel">Subject:</span>
           <div class="att-pill-row" id="attSubjectPills" role="tablist" aria-label="Select subject"></div>
         </div>
+        <div class="att-faculty-strip" id="attBatchFacultyStrip" hidden></div>
 
         <div class="att-meta-strip">
           <div>
@@ -451,7 +503,7 @@
   </div>
 </footer>
 
-<script src="attendance-config.js?v=4"></script>
-<script src="attendance.js?v=4"></script>
+<script src="attendance-config.js?v=5"></script>
+<script src="attendance.js?v=5"></script>
 </body>
 </html>

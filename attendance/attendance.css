@@ -144,6 +144,19 @@
 
 .att-existing-tests{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-top:12px;padding:10px 13px;border-radius:9px;background:#f8f9fb;border:1px solid #e9ecf1;font-size:12px;font-weight:750;color:var(--muted)}
 
+/* Filter Pills & Batch Subject Teachers Strip */
+.att-faculty-strip{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap;margin:12px 0 14px;padding:10px 14px;border-radius:10px;background:#f8f9fb;border:1px solid #e8ebf0;font-size:12.5px;line-height:1.45}
+#admClassPills+.att-faculty-strip{margin-bottom:0}
+.att-faculty-strip-label{font-size:11px;font-weight:850;color:var(--muted);text-transform:uppercase;letter-spacing:.45px;margin-right:2px}
+.att-faculty-chip{display:inline-flex;align-items:baseline;gap:5px;padding:3px 10px;border-radius:7px;background:#fff;border:1px solid #e3e6ec;color:var(--ink);font-size:12px;font-weight:700;flex-wrap:wrap}
+.att-faculty-chip b{color:var(--red);font-weight:850}
+.att-tchr-name{font-weight:800;color:var(--ink)}
+.att-tchr-qual{font-weight:650;color:#5a616e;font-size:12px}
+.att-subj-teacher{font-size:12px;font-weight:680;color:#555c68;line-height:1.35;margin-top:-2px}
+.att-tchr-assign-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.att-tchr-assign-box{padding:10px 12px;border:1px solid #e3e6ec;border-radius:9px;background:#fff}
+.att-tchr-assign-box strong{display:block;font-size:12px;font-weight:850;color:var(--ink);margin-bottom:6px}
+
 /* Filter Pills */
 .att-pill-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .att-pill-row+.att-filter-bar{margin-top:14px;padding-top:14px;border-top:1px solid #f1f1f1}
@@ -195,6 +208,7 @@
 
 /* Teacher Marking Controls & Tap List */
 .att-controls-grid{display:grid;grid-template-columns:190px 1fr 1fr;gap:12px;align-items:end}
+.att-controls-grid.is-four{grid-template-columns:165px 1.15fr .9fr 1.25fr}
 .att-control label{display:block;font-size:11.5px;font-weight:850;color:var(--muted);letter-spacing:.4px;text-transform:uppercase;margin-bottom:5px}
 .att-teacher-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:16px 0 12px;padding:11px 14px;border-radius:10px;background:#f7f8fa;border:1px solid #e9ebef;flex-wrap:wrap}
 .att-counts{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;font-weight:800}
@@ -251,7 +265,7 @@
   .att-table th,.att-table td{padding:9px 9px;font-size:12px}
 }
 @media print{
-  .att-header-actions,.att-mode-tabs,.att-search,.att-save-bar,.att-demo-banner,#admAddStuCard,#admClassForm,.att-btn-group,.att-batch-filter,.att-roster-actions,.att-parent-controls,.att-tap-hint{display:none!important}
+  .att-header-actions,.att-mode-tabs,.att-search,.att-save-bar,.att-demo-banner,#admAddStuCard,#admClassForm,#admTeacherForm,.att-btn-group,.att-batch-filter,.att-roster-actions,.att-parent-controls,.att-tap-hint{display:none!important}
   .att-main{background:#fff;padding:12px 0}
   .att-card{box-shadow:none;border-color:#ccc}
   .att-table-wrap{overflow:visible}
