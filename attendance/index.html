@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#ef1c24">
   <link rel="icon" type="image/png" href="../assets/favicon.png">
   <link rel="stylesheet" href="../styles.css">
-  <link rel="stylesheet" href="attendance.css?v=6">
+  <link rel="stylesheet" href="attendance.css?v=7">
 </head>
 <body data-page="attendance">
 <header class="site-header att-header">
@@ -116,6 +116,10 @@
       </div>
 
       <div id="attAdminAlert" hidden></div>
+      <div id="admBackendUpgradeNotice" class="att-alert warn" hidden>
+        <b>30-Second Cloud Backend Update Needed for 7-Digit Teacher Codes &amp; Auto Teacher Attendance:</b>
+        Open an Incognito window signed only into <code>ascendgangtok@gmail.com</code> &rarr; <b>script.google.com</b> &rarr; open your Attendance project &rarr; paste the updated <code>Code.gs</code> &rarr; Save &rarr; <b>Deploy &rarr; Manage deployments &rarr; Edit (pencil) &rarr; Version: New version &rarr; Deploy</b>. (Keeps your exact same URL &amp; Admin PIN, and automatically loads all 38 students + 10 personal teacher codes!)
+      </div>
 
       <!-- Admin Tab 1 (DEFAULT): Students & Classes / Batches -->
       <div id="adminTabStudents">
@@ -225,35 +229,39 @@
         </div>
       </div>
 
-      <!-- Admin Tab 2: Teachers & Subject Faculty -->
+      <!-- Admin Tab 2: Teachers, 7-Digit Codes & Teacher Attendance Register -->
       <div id="adminTabTeachers" hidden>
         <div class="att-card">
           <div class="att-row-between" style="margin-bottom:14px">
             <div>
-              <h2 class="att-sec-title" style="margin:0">Teachers &amp; Subject Allocation</h2>
-              <p class="att-help-line" id="admTeacherSummary">Subject teachers shown across Mark Attendance, Batch Tables, and Student Report Cards.</p>
+              <h2 class="att-sec-title" style="margin:0">Teachers, 7-Digit Login Codes &amp; Subject Allocation</h2>
+              <p class="att-help-line" id="admTeacherSummary">Each teacher logs in with their 7-character code to mark attendance, post marks, and manage their subject roster.</p>
             </div>
             <div class="att-btn-group">
               <button class="btn btn-primary att-compact-btn" type="button" id="admNewTeacherBtn">+ Add Teacher</button>
-              <button class="att-sm-btn" type="button" id="admPrintTeachersBtn">Print Faculty List</button>
+              <button class="att-sm-btn" type="button" id="admPrintTeachersBtn">Print Page</button>
             </div>
           </div>
 
           <form id="admTeacherForm" class="att-subpanel" hidden>
             <h3 class="att-subpanel-title" id="admTeacherFormTitle">Add Teacher</h3>
             <input type="hidden" id="admTchrId" value="">
-            <div class="att-controls-grid att-batch-form-grid">
+            <div class="att-controls-grid is-four">
               <div class="att-control">
-                <label for="admTchrName">Teacher Name (with Mr. / Ms. / Dr.)</label>
-                <input type="text" id="admTchrName" required maxlength="80" placeholder="e.g. Mr. Mani K. Chettri">
+                <label for="admTchrName">Teacher Name (Mr. / Ms. / Dr.)</label>
+                <input type="text" id="admTchrName" required maxlength="80" placeholder="e.g. Mr. Vivek">
               </div>
               <div class="att-control">
-                <label for="admTchrQual">Qualification (shown in brackets, optional)</label>
+                <label for="admTchrCode">7-Digit Login Code</label>
+                <input type="text" id="admTchrCode" required minlength="4" maxlength="16" autocapitalize="characters" spellcheck="false" placeholder="e.g. VS12WCC">
+              </div>
+              <div class="att-control">
+                <label for="admTchrQual">Qualification (in brackets)</label>
                 <input type="text" id="admTchrQual" maxlength="80" placeholder="e.g. M.Sc., Ph.D. Scholar">
               </div>
               <div class="att-control">
                 <label for="admTchrSubjects">Subject(s) Teaching</label>
-                <input type="text" id="admTchrSubjects" required maxlength="120" placeholder="e.g. Physics">
+                <input type="text" id="admTchrSubjects" required maxlength="120" placeholder="e.g. Mathematics">
               </div>
             </div>
             <div class="att-field" style="margin-top:12px;margin-bottom:10px">
@@ -268,6 +276,20 @@
 
           <div id="admTeachersList"></div>
         </div>
+
+        <div class="att-card">
+          <div class="att-row-between" style="margin-bottom:12px">
+            <div>
+              <h2 class="att-sec-title" style="margin:0">Automatic Teacher Attendance Register</h2>
+              <p class="att-help-line">Recorded automatically every time a teacher marks daily class attendance.</p>
+            </div>
+            <div class="att-btn-group">
+              <select id="admTchrAttFilter" aria-label="Filter by teacher" style="height:36px;padding:0 10px;border:1px solid #d4d6da;border-radius:8px;font-size:12.5px;font-weight:700"></select>
+              <input type="month" id="admTchrAttMonth" aria-label="Filter by month" style="height:36px;padding:0 10px;border:1px solid #d4d6da;border-radius:8px;font-size:12.5px;font-weight:700">
+            </div>
+          </div>
+          <div id="admTeacherAttLog"></div>
+        </div>
       </div>
 
       <!-- Admin Tab 3: Codes & WhatsApp Share Links -->
@@ -277,29 +299,35 @@
         </div>
 
         <div class="att-card">
-          <h2 class="att-sec-title">WhatsApp Share Links &amp; Active Codes</h2>
+          <h2 class="att-sec-title">Individual Teacher 7-Digit Codes &amp; 1-Tap WhatsApp Links</h2>
+          <p class="att-help-line" style="margin-top:-8px;margin-bottom:12px">Send each teacher their personal link — opens straight to their students for attendance, test marks, and student list edits.</p>
+          <div id="admPersonalTeacherLinks"></div>
+        </div>
+
+        <div class="att-card">
+          <h2 class="att-sec-title">Parent Link &amp; Master Coordinator Link</h2>
 
           <div class="att-share-row">
             <div class="att-share-info">
-              <span class="att-tag is-red">TEACHERS ONLY (MARK ATTENDANCE)</span>
-              <strong id="shareTeacherPinDisplay">—</strong>
-              <small id="shareTeacherUrlDisplay">https://ascendgangtok.com/attendance/?mode=teacher</small>
-            </div>
-            <div class="att-share-btns">
-              <button class="att-sm-btn" type="button" id="copyTeacherLinkBtn">Copy 1-Tap Teacher Link</button>
-              <button class="btn btn-primary att-compact-btn" type="button" id="copyTeacherMsgBtn">Copy Teacher WhatsApp Message</button>
-            </div>
-          </div>
-
-          <div class="att-share-row">
-            <div class="att-share-info">
-              <span class="att-tag">PARENTS &amp; STUDENTS (VIEW ATTENDANCE)</span>
+              <span class="att-tag">PARENTS &amp; STUDENTS (VIEW ATTENDANCE &amp; MARKS)</span>
               <strong id="shareParentCodeDisplay">—</strong>
               <small id="shareParentUrlDisplay">https://ascendgangtok.com/attendance</small>
             </div>
             <div class="att-share-btns">
               <button class="att-sm-btn" type="button" id="copyParentLinkBtn">Copy 1-Tap Parent Link</button>
               <button class="btn btn-primary att-compact-btn" type="button" id="copyParentMsgBtn">Copy Parent WhatsApp Message</button>
+            </div>
+          </div>
+
+          <div class="att-share-row">
+            <div class="att-share-info">
+              <span class="att-tag is-red">COORDINATOR / ALL-BATCHES TEACHER CODE (INCLUDING ONE-TO-ONE)</span>
+              <strong id="shareTeacherPinDisplay">—</strong>
+              <small id="shareTeacherUrlDisplay">https://ascendgangtok.com/attendance/?mode=teacher</small>
+            </div>
+            <div class="att-share-btns">
+              <button class="att-sm-btn" type="button" id="copyTeacherLinkBtn">Copy 1-Tap Coordinator Link</button>
+              <button class="btn btn-primary att-compact-btn" type="button" id="copyTeacherMsgBtn">Copy WhatsApp Message</button>
             </div>
           </div>
         </div>
@@ -386,58 +414,166 @@
       </div>
     </section>
 
-    <!-- 3. Teacher Quick-Mark View (All Present by Default; Tap to Toggle Absent) -->
+    <!-- 3. Teacher Portal (Scoped Personal Login: Attendance + Auto Teacher Attendance + Marks + Manage Students) -->
     <section id="attTeacherSection" hidden>
       <div class="att-topbar">
         <div class="att-title-block">
-          <span class="eyebrow" id="attTeacherSession">SESSION 2026–27</span>
-          <h1>Mark Attendance</h1>
-          <p class="att-help-line">All students start Present by default — simply tap any absent student and press Save Attendance.</p>
+          <span class="eyebrow" id="attTeacherSession">FACULTY PORTAL · SESSION 2026–27</span>
+          <h1 id="attTeacherHeading">Mark Attendance</h1>
+          <p class="att-help-line" id="attTeacherSubheading">All students start Present by default — tap any absent student and press Save Attendance (your teacher attendance is marked automatically).</p>
+        </div>
+        <div class="att-mode-tabs" id="attTeacherTabs">
+          <button class="att-mode-tab is-active" type="button" data-teacher-tab="attendance">1. Attendance</button>
+          <button class="att-mode-tab" type="button" data-teacher-tab="marks">2. Marks</button>
+          <button class="att-mode-tab" type="button" data-teacher-tab="students">3. Students</button>
+          <button class="att-mode-tab" type="button" data-teacher-tab="mylog" id="tMyLogTabBtn">4. My Classes</button>
         </div>
       </div>
 
       <div id="attTeacherAlert" hidden></div>
 
-      <div class="att-card">
-        <div class="att-controls-grid is-four" id="attTeacherControlsGrid">
-          <div class="att-control">
-            <label for="attMarkDate">Date</label>
-            <input type="date" id="attMarkDate">
+      <!-- Shared Quick Class & Subject Switcher (1-tap pills when teacher has 2+ classes/subjects) -->
+      <div class="att-card" id="tQuickSwitchCard" style="padding:14px 20px;margin-bottom:16px" hidden>
+        <div class="att-row-between">
+          <span class="att-faculty-strip-label">Your Assigned Classes:</span>
+          <div class="att-pill-row" id="tQuickAssignPills"></div>
+        </div>
+      </div>
+
+      <!-- Teacher Tab 1: Mark Attendance (Auto-Marks Teacher Attendance!) -->
+      <div id="tTabAttendance">
+        <div class="att-card">
+          <div class="att-controls-grid is-four" id="attTeacherControlsGrid">
+            <div class="att-control">
+              <label for="attMarkDate">Date</label>
+              <input type="date" id="attMarkDate">
+            </div>
+            <div class="att-control">
+              <label for="attMarkClass">Class / Batch</label>
+              <select id="attMarkClass"></select>
+            </div>
+            <div class="att-control" id="attMarkSubjectWrap">
+              <label for="attMarkSubject">Subject</label>
+              <select id="attMarkSubject"></select>
+            </div>
+            <div class="att-control" id="attMarkTeacherWrap">
+              <label for="attMarkTeacher">Teacher</label>
+              <select id="attMarkTeacher"></select>
+            </div>
           </div>
-          <div class="att-control">
-            <label for="attMarkClass">Class / Batch</label>
-            <select id="attMarkClass"></select>
-          </div>
-          <div class="att-control" id="attMarkSubjectWrap">
-            <label for="attMarkSubject">Subject</label>
-            <select id="attMarkSubject"></select>
-          </div>
-          <div class="att-control" id="attMarkTeacherWrap">
-            <label for="attMarkTeacher">Teacher</label>
-            <select id="attMarkTeacher"></select>
+
+          <div id="attMarkHolidayNotice" style="margin-top:14px" hidden></div>
+
+          <div id="attMarkRollWrap">
+            <div class="att-teacher-bar">
+              <div class="att-counts" id="attMarkCounts"></div>
+              <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+                <span id="attSavedState" style="font-size:12px;font-weight:800;color:#117a43"></span>
+                <button class="att-link-btn" type="button" id="attResetPresentBtn" hidden>Mark All Present</button>
+              </div>
+            </div>
+
+            <div class="att-tap-list" id="attTapList"></div>
+
+            <div class="att-save-bar">
+              <input class="att-note-input" type="text" id="attMarkNote" maxlength="80" placeholder="Topic covered today (optional)">
+              <div class="att-save-actions">
+                <button class="att-sm-btn" type="button" id="attClearDateBtn" hidden>Clear Record</button>
+                <button class="btn btn-primary" type="button" id="attSaveBtn">Save Attendance</button>
+              </div>
+            </div>
           </div>
         </div>
+      </div>
 
-        <div id="attMarkHolidayNotice" style="margin-top:14px" hidden></div>
+      <!-- Teacher Tab 2: Update Subject Test / Exam Marks (Date, Total Marks, Marks Obtained) -->
+      <div id="tTabMarks" hidden>
+        <div class="att-card">
+          <div class="att-row-between" style="margin-bottom:12px">
+            <div>
+              <h2 class="att-sec-title" style="margin:0">Enter / Update Test &amp; Exam Marks</h2>
+              <p class="att-help-line">Select the exam date, enter Total Marks, and fill Marks Obtained for each student (type AB if absent).</p>
+            </div>
+            <button class="att-sm-btn" type="button" id="tNewTestClearBtn">+ New Test</button>
+          </div>
 
-        <div id="attMarkRollWrap">
-          <div class="att-teacher-bar">
-            <div class="att-counts" id="attMarkCounts"></div>
-            <div style="display:flex;align-items:center;gap:12px">
-              <span id="attSavedState" style="font-size:12px;font-weight:800;color:#117a43"></span>
-              <button class="att-link-btn" type="button" id="attResetPresentBtn" hidden>Mark All Present</button>
+          <div class="att-controls-grid is-five" id="tMarksControlsGrid">
+            <div class="att-control">
+              <label for="tMkClass">Class / Batch</label>
+              <select id="tMkClass"></select>
+            </div>
+            <div class="att-control" id="tMkSubjectWrap">
+              <label for="tMkSubject">Subject</label>
+              <select id="tMkSubject"></select>
+            </div>
+            <div class="att-control">
+              <label for="tMkDate">Date of Test / Exam</label>
+              <input type="date" id="tMkDate">
+            </div>
+            <div class="att-control">
+              <label for="tMkMax">Total Marks</label>
+              <input type="number" id="tMkMax" min="1" max="1000" step="any" placeholder="e.g. 20">
+            </div>
+            <div class="att-control">
+              <label for="tMkTest">Test / Exam Name</label>
+              <input type="text" id="tMkTest" maxlength="60" placeholder="e.g. Weekly Test 1">
             </div>
           </div>
 
-          <div class="att-tap-list" id="attTapList"></div>
+          <div id="tExistingTestsBar" class="att-existing-tests" hidden></div>
+          <div id="tMarksEntryList" style="margin-top:16px"></div>
 
           <div class="att-save-bar">
-            <input class="att-note-input" type="text" id="attMarkNote" maxlength="80" placeholder="Topic covered / class note (optional)">
+            <span class="att-help-line" id="tMarksHelperHint">Leave a student's box blank if they did not take this test, or write AB if absent.</span>
             <div class="att-save-actions">
-              <button class="att-sm-btn" type="button" id="attClearDateBtn" hidden>Clear Record</button>
-              <button class="btn btn-primary" type="button" id="attSaveBtn">Save Attendance</button>
+              <button class="att-sm-btn" type="button" id="tDeleteTestBtn" style="color:#c8161d;border-color:#efc2c4" hidden>Delete This Test</button>
+              <button class="btn btn-primary" type="button" id="tSaveMarksBtn">Save Marks</button>
             </div>
           </div>
+        </div>
+      </div>
+
+      <!-- Teacher Tab 3: Add or Remove Students in Teacher's Subject List -->
+      <div id="tTabStudents" hidden>
+        <div class="att-card">
+          <h2 class="att-sec-title" id="tStuAddHeading">Add Student(s) to Subject List</h2>
+          <form id="tAddStudentsForm">
+            <div class="att-controls-grid" style="grid-template-columns:1fr 1fr;margin-bottom:12px" id="tStuSelectGrid">
+              <div class="att-control">
+                <label for="tStuClass">Class / Batch</label>
+                <select id="tStuClass"></select>
+              </div>
+              <div class="att-control" id="tStuSubjectWrap">
+                <label for="tStuSubject">Subject</label>
+                <select id="tStuSubject"></select>
+              </div>
+            </div>
+            <label class="att-field">
+              <span>Student Name(s) — write one name, or paste multiple names (one per line):</span>
+              <textarea id="tStuNames" rows="3" required placeholder="Enter student name(s)..."></textarea>
+            </label>
+            <div class="att-row-between">
+              <span class="att-help-line">Added students appear immediately in your Attendance and Marks sheets.</span>
+              <button class="btn btn-primary att-compact-btn" type="submit">+ Add Student(s)</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="att-card">
+          <div class="att-row-between" style="margin-bottom:12px">
+            <h2 class="att-sec-title" id="tStuListHeading" style="margin:0">Enrolled Students</h2>
+          </div>
+          <div id="tStudentsRosterBox"></div>
+        </div>
+      </div>
+
+      <!-- Teacher Tab 4: My Classes Conducted (Automatic Teacher Attendance Log) -->
+      <div id="tTabMyLog" hidden>
+        <div class="att-card">
+          <h2 class="att-sec-title" style="margin-bottom:4px">My Classes Conducted (Automatic Teacher Attendance)</h2>
+          <p class="att-help-line" style="margin-bottom:14px">Every date you mark and save class attendance, your teacher attendance for that class is logged here automatically.</p>
+          <div id="tMyStatsGrid" class="att-stat-grid" style="margin-top:0;margin-bottom:16px"></div>
+          <div id="tMyClassesTable"></div>
         </div>
       </div>
     </section>
@@ -510,7 +646,7 @@
   </div>
 </footer>
 
-<script src="attendance-config.js?v=6"></script>
-<script src="attendance.js?v=6"></script>
+<script src="attendance-config.js?v=7"></script>
+<script src="attendance.js?v=7"></script>
 </body>
 </html>

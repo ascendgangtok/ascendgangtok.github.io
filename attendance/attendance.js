@@ -17,7 +17,7 @@
   const STORAGE_TEACHER_PIN = 'ascend_att_teacher_pin';
   const STORAGE_ADMIN_PIN = 'ascend_att_admin_pin';
   const STORAGE_LAST_SEL = 'ascend_att_last_selection';
-  const STORAGE_DEMO_DB = 'ascend_att_local_preview_db_v4';
+  const STORAGE_DEMO_DB = 'ascend_att_local_preview_db_v5';
   const STORAGE_TEACHERS_LOCAL = 'ascend_att_teachers_local_v1';
   const TIMEOUT_MS = 25000;
 
@@ -86,6 +86,9 @@
   let admRosterScope = 'batch'; // 'batch' | 'all'
   let admRosterQuery = '';
   let editingStudentId = '';
+  let admTchrFilterId = 'ALL';
+  let admTchrMonth = '';
+  let admCodeManuallyEdited = false;
 
   // Parent state
   let pTab = 'attendance';
@@ -96,11 +99,13 @@
   let pSearch = '';
 
   // Teacher state
+  let tTab = 'attendance'; // 'attendance' | 'marks' | 'students' | 'mylog'
   let tDate = '';
   let tClass = '';
   let tSubject = '';
   let tAbsentSet = new Set();
   let tHasSavedRecord = false;
+  let tLoadedExistingTest = '';
   let busy = false;
 
   const yearEl = $('attYear');
@@ -271,6 +276,48 @@
     return subs.join(', ');
   }
 
+  function suggestSevenCharTeacherCode(rawName, assignments, existingTeachers, currentId) {
+    const clean = String(rawName || '')
+      .replace(/^(?:dr|mr|ms|mrs|miss|prof|shri|smt)\.?\s+/i, '')
+      .replace(/[^A-Za-z\s]/g, ' ')
+      .trim();
+    const parts = clean.split(/\s+/).filter(Boolean);
+    let initials = 'TC';
+    if (parts.length >= 2) {
+      initials = (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+    } else if (parts.length === 1 && parts[0].length >= 2) {
+      initials = parts[0].slice(0, 2).toUpperCase();
+    } else if (parts.length === 1) {
+      initials = (parts[0][0] + 'T').toUpperCase();
+    }
+
+    let numPart = '';
+    const assigns = Array.isArray(assignments) ? assignments : [];
+    for (let i = 0; i < assigns.length; i++) {
+      const m = String(assigns[i].classMatch || '').match(/\b(12|11|10|9|8|7|6)\b/);
+      if (m) {
+        numPart = m[1].length === 1 ? ('0' + m[1]) : m[1];
+        break;
+      }
+    }
+
+    const taken = new Set(
+      (existingTeachers || [])
+        .filter(t => t.id !== currentId && t.code)
+        .map(t => String(t.code).toUpperCase())
+    );
+
+    if (numPart) {
+      const candidate = initials + numPart + 'WCC';
+      if (!taken.has(candidate)) return candidate;
+    }
+    for (let n = 1; n <= 99; n++) {
+      const candidate = initials + String(n).padStart(2, '0') + 'WCC';
+      if (!taken.has(candidate)) return candidate;
+    }
+    return initials + '99WCC';
+  }
+
   function cloneDefaultTeachers() {
     return JSON.parse(JSON.stringify(DEFAULT_TEACHERS));
   }
@@ -403,8 +450,12 @@
         {name: 'CBSE Class 11 Science · Regular Batch', classGroup: 'CBSE Class 11 Science', batchName: 'Regular Batch', subjects: ['Physics', 'Chemistry', 'Mathematics', 'Biology'], programme: 'Regular', startDate: '', endDate: ''},
         {name: 'CBSE Class 12 Science · Regular Batch', classGroup: 'CBSE Class 12 Science', batchName: 'Regular Batch', subjects: ['Physics', 'Chemistry', 'Mathematics', 'Biology'], programme: 'Regular', startDate: '', endDate: ''}
       ],
-      teachers: cloneDefaultTeachers(),
+      teachers: cloneDefaultTeachers().map((t, idx) => ({
+        ...t,
+        code: suggestSevenCharTeacherCode(t.name, t.assignments, [], '') || ('TC' + String(idx + 1).padStart(2, '0') + 'WCC')
+      })),
       students: [],
+      teacherAttendance: [],
       holidays: [
         {date: '2026-12-25', name: 'Christmas', appliesTo: 'ALL'},
         {date: '2027-01-01', name: "New Year's Day", appliesTo: 'ALL'},
@@ -457,11 +508,13 @@
     });
     const out = {
       ok: true,
+      apiVersion: 4,
       role: role,
       sessionLabel: db.sessionLabel,
       today: new Date().toISOString().slice(0, 10),
       classes: role === 'admin' ? allClasses : allClasses.filter(c => c.students.length && c.subjects.length),
       teachers: Array.isArray(db.teachers) && db.teachers.length ? db.teachers : cloneDefaultTeachers(),
+      teacherAttendance: Array.isArray(db.teacherAttendance) ? db.teacherAttendance : [],
       holidays: db.holidays,
       records: db.records,
       marks: db.marks
@@ -580,22 +633,27 @@
       if (!Array.isArray(db.teachers)) db.teachers = cloneDefaultTeachers();
       const nm = String(payload.name || '').trim();
       const subTxt = String(payload.subjectsText || '').trim();
+      const tCode = String(payload.teacherCode || '').trim().toUpperCase();
       if (!nm || !subTxt) return {ok: false, message: 'Enter teacher name and subject(s) taught.'};
+      if (!tCode || tCode.length < 4) return {ok: false, message: 'Enter a unique 7-character Teacher Login Code.'};
+      const dup = db.teachers.find(t => t.id !== payload.teacherId && String(t.code || '').toUpperCase() === tCode);
+      if (dup) return {ok: false, message: 'Code ' + tCode + ' is already assigned to ' + dup.name + '.'};
       const ql = cleanQualification(payload.qualification);
       const assigns = Array.isArray(payload.assignments) ? payload.assignments : [];
       const ex = payload.teacherId ? db.teachers.find(t => t.id === payload.teacherId) : null;
       if (ex) {
         ex.name = nm;
+        ex.code = tCode;
         ex.qualification = ql;
         ex.subjectsText = subTxt;
         ex.assignments = assigns;
       } else {
         const nextId = 'T' + String(Date.now()).slice(-6);
-        db.teachers.push({id: nextId, name: nm, qualification: ql, subjectsText: subTxt, assignments: assigns});
+        db.teachers.push({id: nextId, code: tCode, name: nm, qualification: ql, subjectsText: subTxt, assignments: assigns});
       }
       saveDemoDb(db);
       const r = buildDemoState(db, 'admin');
-      r.notice = 'Saved teacher: ' + nm + '.';
+      r.notice = 'Saved teacher: ' + nm + ' (Code: ' + tCode + ').';
       return r;
     }
     if (act === 'remove_teacher') {
@@ -605,30 +663,96 @@
       r.notice = 'Removed teacher.';
       return r;
     }
+    if (act === 'remove_teacher_attendance') {
+      db.teacherAttendance = (db.teacherAttendance || []).filter(ta =>
+        !(ta.date === payload.date && ta.teacherId === payload.teacherId && ta.className === payload.className && ta.subject === payload.subject)
+      );
+      saveDemoDb(db);
+      const r = buildDemoState(db, 'admin');
+      r.notice = 'Removed teacher attendance entry.';
+      return r;
+    }
     if (act === 'save_marks') {
-      db.marks = db.marks.filter(m => !(m.className === payload.className && m.subject === payload.subject && m.testName === payload.testName));
+      const tName = String(payload.testName || '').trim() || ('Test (' + payload.date + ')');
+      db.marks = db.marks.filter(m => !(m.className === payload.className && m.subject === payload.subject && m.testName.toLowerCase() === tName.toLowerCase()));
       (payload.entries || []).forEach(e => {
         const st = db.students.find(s => s.id === e.studentId);
         if (st && String(e.score).trim() !== '') {
-          db.marks.push({date: payload.date, className: payload.className, subject: payload.subject, testName: payload.testName, maxMarks: payload.maxMarks, studentId: st.id, studentName: st.name, score: e.score, remarks: e.remarks || ''});
+          db.marks.push({date: payload.date, className: payload.className, subject: payload.subject, testName: tName, maxMarks: payload.maxMarks, studentId: st.id, studentName: st.name, score: e.score, remarks: e.remarks || ''});
         }
       });
       saveDemoDb(db);
-      const r = buildDemoState(db, 'admin'); r.notice = 'Saved test marks.'; return r;
+      const r = buildDemoState(db, unlockedRole || 'admin');
+      r.savedTestName = tName;
+      r.notice = 'Saved test marks (' + tName + ').';
+      return r;
+    }
+    if (act === 'delete_test_marks') {
+      db.marks = db.marks.filter(m => !(m.className === payload.className && m.subject === payload.subject && m.testName.toLowerCase() === String(payload.testName || '').toLowerCase()));
+      saveDemoDb(db);
+      const r = buildDemoState(db, unlockedRole || 'admin');
+      r.notice = 'Deleted test marks: ' + payload.testName + '.';
+      return r;
+    }
+    if (act === 'teacher_add_students') {
+      let count = 0;
+      (payload.names || []).map(cleanStudentName).filter(Boolean).forEach(nm => {
+        const ex = db.students.find(s => s.className === payload.className && s.name.toLowerCase() === nm.toLowerCase());
+        if (ex) {
+          if (ex.subjects.indexOf(payload.subject) === -1) ex.subjects.push(payload.subject);
+        } else {
+          db.nextSeq = (db.nextSeq || 0) + 1;
+          db.students.push({id: 'S' + String(db.nextSeq).padStart(4, '0'), name: nm, className: payload.className, subjects: [payload.subject]});
+        }
+        count++;
+      });
+      saveDemoDb(db);
+      const r = buildDemoState(db, unlockedRole || 'admin');
+      r.notice = 'Added ' + count + (count === 1 ? ' student.' : ' students.');
+      return r;
+    }
+    if (act === 'teacher_remove_student') {
+      const st = db.students.find(s => s.id === payload.studentId);
+      if (st) {
+        st.subjects = (st.subjects || []).filter(sub => sub !== payload.subject);
+        if (!st.subjects.length) db.students = db.students.filter(s => s.id !== payload.studentId);
+      }
+      saveDemoDb(db);
+      const r = buildDemoState(db, unlockedRole || 'admin');
+      r.notice = 'Removed student from subject list.';
+      return r;
     }
     if (act === 'mark') {
+      if (!Array.isArray(db.teacherAttendance)) db.teacherAttendance = [];
       db.records = db.records.filter(r => !(r.date === payload.date && r.className === payload.className && r.subject === payload.subject));
       const enr = db.students.filter(s => s.className === payload.className && s.subjects.indexOf(payload.subject) !== -1);
       const absNames = enr.filter(s => (payload.absentIds || []).indexOf(s.id) !== -1).map(s => s.name);
+      const tObj = (db.teachers || []).find(t => t.id === payload.teacherId || t.name === payload.teacherName) || null;
       if (!payload.clear) {
         db.records.push({date: payload.date, className: payload.className, subject: payload.subject, absentIds: payload.absentIds || [], note: payload.note || ''});
         db.records.sort((a, b) => a.date.localeCompare(b.date));
+        if (tObj) {
+          db.teacherAttendance = db.teacherAttendance.filter(ta => !(ta.date === payload.date && ta.className === payload.className && ta.subject === payload.subject && ta.teacherId === tObj.id));
+          db.teacherAttendance.unshift({
+            date: payload.date,
+            teacherId: tObj.id,
+            teacherName: tObj.name,
+            className: payload.className,
+            subject: payload.subject,
+            presentCount: enr.length - absNames.length,
+            totalCount: enr.length,
+            topic: payload.topic || '',
+            markedAt: new Date().toISOString().slice(0, 16).replace('T', ' ')
+          });
+        }
+      } else if (tObj) {
+        db.teacherAttendance = db.teacherAttendance.filter(ta => !(ta.date === payload.date && ta.className === payload.className && ta.subject === payload.subject && ta.teacherId === tObj.id));
       }
       saveDemoDb(db);
       const r = buildDemoState(db, unlockedRole);
       r.saved = payload.clear
         ? {cleared: true, date: payload.date, className: payload.className, subject: payload.subject}
-        : {date: payload.date, className: payload.className, subject: payload.subject, presentCount: enr.length - absNames.length, totalCount: enr.length, absentNames: absNames};
+        : {date: payload.date, className: payload.className, subject: payload.subject, presentCount: enr.length - absNames.length, totalCount: enr.length, absentNames: absNames, teacherMarked: Boolean(tObj), teacherName: tObj ? tObj.name : ''};
       return r;
     }
     return {ok: false, message: 'Unsupported action'};
@@ -779,11 +903,11 @@
         $('attAuthForm').hidden = true;
       }
     } else if (authRole === 'teacher') {
-      $('attAuthEyebrow').textContent = 'FACULTY ATTENDANCE';
-      $('attAuthTitle').textContent = 'Mark Attendance';
-      $('attAuthLabel').textContent = 'Teacher Code';
-      $('attCodeInput').placeholder = 'Enter Teacher Code';
-      $('attAuthSubmit').textContent = 'Open Attendance Sheet';
+      $('attAuthEyebrow').textContent = 'FACULTY PORTAL';
+      $('attAuthTitle').textContent = 'Teacher Login';
+      $('attAuthLabel').textContent = '7-Digit Teacher Code';
+      $('attCodeInput').placeholder = 'e.g. VS12WCC';
+      $('attAuthSubmit').textContent = 'Open Faculty Portal';
     } else {
       $('attAuthEyebrow').textContent = 'STUDENT ATTENDANCE';
       $('attAuthTitle').textContent = 'Attendance Portal';
@@ -952,10 +1076,11 @@
     $('attHeaderActions').hidden = false;
 
     const canAdmin = unlockedRole === 'admin';
-    const canTeacher = unlockedRole === 'admin' || unlockedRole === 'teacher';
-    $('attScreenNav').hidden = !canTeacher;
+    const isPersonalTeacher = Boolean(portalData && portalData.activeTeacher);
+    const canSwitchScreens = canAdmin || (unlockedRole === 'teacher' && !isPersonalTeacher);
+    $('attScreenNav').hidden = !canSwitchScreens;
     $('navAdminBtn').hidden = !canAdmin;
-    $('navTeacherBtn').hidden = !canTeacher;
+    $('navTeacherBtn').hidden = !canSwitchScreens;
 
     document.querySelectorAll('#attScreenNav [data-screen]').forEach(b => {
       b.classList.toggle('is-active', b.dataset.screen === screen);
@@ -981,6 +1106,7 @@
 
     const allCls = data.classes || [];
     const activeCls = activeClassesForTeaching();
+    const teachCls = classesForTeacherPortal();
     let savedSel = {};
     try { savedSel = JSON.parse(localStorage.getItem(STORAGE_LAST_SEL) || '{}') || {}; } catch (e) {}
 
@@ -1001,12 +1127,23 @@
     if (initial || !tDate) {
       tDate = data.today || new Date().toISOString().slice(0, 10);
     }
-    if (initial || !activeCls.some(c => c.name === tClass)) {
-      tClass = activeCls.some(c => c.name === savedSel.className) ? savedSel.className : (activeCls[0] ? activeCls[0].name : '');
+    if (initial) {
+      tTab = 'attendance';
     }
-    const tObj = activeCls.find(c => c.name === tClass);
+    if (initial || !teachCls.some(c => c.name === tClass)) {
+      if (data.activeTeacher) {
+        tClass = teachCls[0] ? teachCls[0].name : '';
+      } else {
+        tClass = teachCls.some(c => c.name === savedSel.className) ? savedSel.className : (teachCls[0] ? teachCls[0].name : '');
+      }
+    }
+    const tObj = teachCls.find(c => c.name === tClass);
     if (tObj && (!tSubject || tObj.subjects.indexOf(tSubject) === -1)) {
-      tSubject = tObj.subjects.indexOf(savedSel.subject) !== -1 ? savedSel.subject : (tObj.subjects[0] || '');
+      if (data.activeTeacher) {
+        tSubject = tObj.subjects[0] || '';
+      } else {
+        tSubject = tObj.subjects.indexOf(savedSel.subject) !== -1 ? savedSel.subject : (tObj.subjects[0] || '');
+      }
     }
 
     $('attDataTabs').hidden = false;
@@ -1030,6 +1167,13 @@
       ...c,
       subjects: (c.allSubjects || c.subjects || []).filter(sub => c.students.some(s => s.subjects.indexOf(sub) !== -1))
     }));
+  }
+
+  function classesForTeacherPortal() {
+    if (portalData && portalData.activeTeacher) {
+      return (portalData.classes || []).filter(c => (c.subjects || []).length > 0);
+    }
+    return activeClassesForTeaching();
   }
 
   // -------------------------------------------------------------------------
@@ -1059,6 +1203,9 @@
 
   function renderAdminView() {
     if (!portalData) return;
+    if ($('admBackendUpgradeNotice')) {
+      $('admBackendUpgradeNotice').hidden = demoMode || (Number(portalData.apiVersion) >= 4);
+    }
     document.querySelectorAll('#attAdminTabs [data-admin-tab]').forEach(b => {
       b.classList.toggle('is-active', b.dataset.adminTab === admTab);
     });
@@ -1080,17 +1227,19 @@
     if (payload.action === 'save_teacher') {
       const nm = String(payload.name || '').trim();
       const subTxt = String(payload.subjectsText || '').trim();
+      const tCode = String(payload.teacherCode || '').trim().toUpperCase();
       if (!nm || !subTxt) return {ok: false, message: 'Enter teacher name and subject(s) taught.'};
       const ql = cleanQualification(payload.qualification);
       const assigns = Array.isArray(payload.assignments) ? payload.assignments : [];
       const ex = payload.teacherId ? list.find(t => t.id === payload.teacherId) : null;
       if (ex) {
         ex.name = nm;
+        if (tCode) ex.code = tCode;
         ex.qualification = ql;
         ex.subjectsText = subTxt;
         ex.assignments = assigns;
       } else {
-        list.push({id: 'T' + String(Date.now()).slice(-6), name: nm, qualification: ql, subjectsText: subTxt, assignments: assigns});
+        list.push({id: 'T' + String(Date.now()).slice(-6), code: tCode, name: nm, qualification: ql, subjectsText: subTxt, assignments: assigns});
       }
       saveLocalTeachers(list);
       if (portalData) portalData.teachers = list;
@@ -1575,6 +1724,7 @@
         cb.dataset.classMatch = g.target;
         cb.dataset.subject = sub;
         cb.checked = isChecked;
+        cb.addEventListener('change', maybeAutoFillTeacherCode);
         chip.append(cb, document.createTextNode(sub));
         row.append(chip);
       });
@@ -1583,12 +1733,33 @@
     });
   }
 
+  function currentCheckedTeacherAssignments() {
+    return Array.from(document.querySelectorAll('#admTchrAssignChecks input:checked')).map(cb => ({
+      classMatch: cb.dataset.classMatch,
+      subject: cb.dataset.subject
+    }));
+  }
+
+  function maybeAutoFillTeacherCode() {
+    if (admCodeManuallyEdited || $('admTchrId').value) return;
+    const nm = $('admTchrName').value.trim();
+    if (!nm) return;
+    $('admTchrCode').value = suggestSevenCharTeacherCode(nm, currentCheckedTeacherAssignments(), getTeachers(), '');
+  }
+
+  $('admTchrName').addEventListener('input', maybeAutoFillTeacherCode);
+  $('admTchrCode').addEventListener('input', () => { admCodeManuallyEdited = true; });
+
   function openTeacherForm(teacherObj) {
     const form = $('admTeacherForm');
     if (!form) return;
+    admCodeManuallyEdited = Boolean(teacherObj && teacherObj.code);
     $('admTeacherFormTitle').textContent = teacherObj ? ('Edit Teacher — ' + teacherObj.name) : 'Add Teacher';
     $('admTchrId').value = teacherObj ? teacherObj.id : '';
     $('admTchrName').value = teacherObj ? teacherObj.name : '';
+    $('admTchrCode').value = teacherObj
+      ? (teacherObj.code || suggestSevenCharTeacherCode(teacherObj.name, teacherObj.assignments, getTeachers(), teacherObj.id))
+      : '';
     $('admTchrQual').value = teacherObj ? cleanQualification(teacherObj.qualification) : '';
     $('admTchrSubjects').value = teacherObj ? (teacherObj.subjectsText || '') : '';
     populateTeacherAssignGrid(teacherObj ? teacherObj.assignments : []);
@@ -1614,67 +1785,238 @@
     return parts.join(' · ');
   }
 
+  function buildPersonalTeacherWhatsappMsg(t) {
+    const code = String(t.code || '').trim().toUpperCase();
+    const oneTap = buildShareUrl('teacher', code);
+    const manual = buildManualUrl('teacher');
+    return 'Ascend Coaching Institute — Faculty Attendance & Marks Portal\n' +
+      'Teacher: ' + formatTeacherLabel(t) + (t.subjectsText ? ' (' + t.subjectsText + ')' : '') + '\n' +
+      '1-Tap Direct Link: ' + oneTap + '\n' +
+      '(Or open ' + manual + ' and enter your 7-digit Teacher Code: ' + code + ')\n' +
+      'Mark daily student attendance (your teacher attendance is marked automatically), post test marks, or add/remove students in your subject.';
+  }
+
   function renderAdminTeachers() {
     const teachers = getTeachers();
+    const attLog = Array.isArray(portalData.teacherAttendance) ? portalData.teacherAttendance : [];
     $('admTeacherSummary').textContent = teachers.length + (teachers.length === 1 ? ' Teacher' : ' Teachers') +
-      ' listed · Displayed across Mark Attendance, Batch Tables, and Student Report Cards.';
+      ' configured · ' + attLog.length + (attLog.length === 1 ? ' class session' : ' total class sessions') + ' recorded automatically.';
 
     const box = $('admTeachersList');
     box.replaceChildren();
     if (!teachers.length) {
       box.append(el('div', 'att-empty', 'No teachers added yet. Click "+ Add Teacher" above.'));
+    } else {
+      const wrap = el('div', 'att-table-wrap');
+      const table = el('table', 'att-table');
+      const thead = el('thead');
+      const hr = el('tr');
+      hr.append(
+        el('th', 'col-idx', '#'),
+        el('th', 'col-name', 'Teacher'),
+        el('th', '', '7-Digit Code'),
+        el('th', 'col-left', 'Subject(s) & Batches'),
+        el('th', '', 'Classes Taken'),
+        el('th', '', 'WhatsApp Share'),
+        el('th', '', 'Actions')
+      );
+      thead.append(hr);
+
+      const tbody = el('tbody');
+      teachers.forEach((t, idx) => {
+        const tr = el('tr');
+        const nameTd = el('td', 'col-name');
+        nameTd.append(makeTeacherDom(t));
+
+        const codeTd = el('td');
+        if (t.code) {
+          codeTd.append(el('span', 'att-code-pill', t.code));
+        } else {
+          codeTd.append(el('span', 'badge-na', '—'));
+        }
+
+        const subTd = el('td', 'col-left');
+        subTd.append(el('strong', '', t.subjectsText || '—'));
+        const subAssign = el('div', '', summarizeTeacherAssignments(t));
+        subAssign.style.fontSize = '11.5px';
+        subAssign.style.color = '#666d7a';
+        subAssign.style.marginTop = '2px';
+        subTd.append(subAssign);
+
+        const tSessions = attLog.filter(x => x.teacherId === t.id || x.teacherName === t.name);
+        const countTd = el('td');
+        const cntBtn = el('button', tSessions.length ? 'pct-pill good' : 'pct-pill', tSessions.length + (tSessions.length === 1 ? ' class' : ' classes'));
+        cntBtn.type = 'button';
+        cntBtn.style.border = '0';
+        cntBtn.style.cursor = 'pointer';
+        cntBtn.title = 'Filter Teacher Attendance Register below for ' + t.name;
+        cntBtn.addEventListener('click', () => {
+          admTchrFilterId = t.id;
+          renderAdminTeacherAttendanceLog();
+        });
+        countTd.append(cntBtn);
+
+        const shareTd = el('td');
+        if (t.code) {
+          const sWrap = el('div', 'att-roster-actions');
+          const lnkBtn = el('button', 'att-sm-btn', 'Copy Link');
+          lnkBtn.type = 'button';
+          lnkBtn.addEventListener('click', e => copyText(buildShareUrl('teacher', t.code), e.currentTarget));
+          const msgBtn = el('button', 'att-sm-btn', 'WhatsApp Msg');
+          msgBtn.type = 'button';
+          msgBtn.addEventListener('click', e => copyText(buildPersonalTeacherWhatsappMsg(t), e.currentTarget));
+          sWrap.append(lnkBtn, msgBtn);
+          shareTd.append(sWrap);
+        } else {
+          shareTd.append(el('span', 'att-help-line', 'Update Code.gs'));
+        }
+
+        const actTd = el('td');
+        const actWrap = el('div', 'att-roster-actions');
+        const editBtn = el('button', 'att-sm-btn', 'Edit');
+        editBtn.type = 'button';
+        editBtn.addEventListener('click', () => openTeacherForm(t));
+
+        const delBtn = el('button', 'att-sm-btn', 'Remove');
+        delBtn.type = 'button';
+        delBtn.style.color = '#c8161d';
+        delBtn.addEventListener('click', () => {
+          if (window.confirm('Remove ' + t.name + ' from the teachers list?')) {
+            runAdminMutation({action: 'remove_teacher', teacherId: t.id});
+          }
+        });
+        actWrap.append(editBtn, delBtn);
+        actTd.append(actWrap);
+
+        tr.append(
+          el('td', 'col-idx', String(idx + 1).padStart(2, '0')),
+          nameTd,
+          codeTd,
+          subTd,
+          countTd,
+          shareTd,
+          actTd
+        );
+        tbody.append(tr);
+      });
+
+      table.append(thead, tbody);
+      wrap.append(table);
+      box.append(wrap);
+    }
+
+    renderAdminTeacherAttendanceLog();
+  }
+
+  function renderAdminTeacherAttendanceLog() {
+    const teachers = getTeachers();
+    const allLogs = (portalData && Array.isArray(portalData.teacherAttendance) ? portalData.teacherAttendance : [])
+      .slice()
+      .sort((a, b) => b.date.localeCompare(a.date) || String(a.teacherName || '').localeCompare(String(b.teacherName || '')));
+
+    const filterSel = $('admTchrAttFilter');
+    if (filterSel) {
+      filterSel.replaceChildren();
+      filterSel.append(new Option('All Teachers (' + allLogs.length + ')', 'ALL', admTchrFilterId === 'ALL', admTchrFilterId === 'ALL'));
+      teachers.forEach(t => {
+        const cnt = allLogs.filter(x => x.teacherId === t.id || x.teacherName === t.name).length;
+        filterSel.append(new Option(t.name + ' (' + cnt + ')', t.id, admTchrFilterId === t.id, admTchrFilterId === t.id));
+      });
+    }
+    if ($('admTchrAttMonth')) {
+      $('admTchrAttMonth').value = admTchrMonth;
+    }
+
+    const filtered = allLogs.filter(item => {
+      if (admTchrFilterId !== 'ALL') {
+        const tObj = teachers.find(t => t.id === admTchrFilterId);
+        const matchId = item.teacherId === admTchrFilterId || (tObj && item.teacherName === tObj.name);
+        if (!matchId) return false;
+      }
+      if (admTchrMonth && String(item.date || '').slice(0, 7) !== admTchrMonth) return false;
+      return true;
+    });
+
+    const box = $('admTeacherAttLog');
+    if (!box) return;
+    box.replaceChildren();
+
+    if (!filtered.length) {
+      box.append(el('div', 'att-empty', allLogs.length
+        ? 'No teacher attendance records match this filter.'
+        : 'No teacher attendance recorded yet. Whenever a teacher logs in with their 7-digit code and saves daily class attendance, their attendance appears here automatically.'));
       return;
     }
 
     const wrap = el('div', 'att-table-wrap');
-    const table = el('table', 'att-table');
+    const tbl = el('table', 'att-table');
     const thead = el('thead');
     const hr = el('tr');
     hr.append(
-      el('th', 'col-idx', '#'),
-      el('th', 'col-name', 'Teacher'),
-      el('th', 'col-left', 'Subject(s) Teaching'),
-      el('th', 'col-left', 'Assigned Classes / Batches'),
-      el('th', '', 'Actions')
+      el('th', 'col-left', 'Date'),
+      el('th', 'col-left', 'Teacher'),
+      el('th', 'col-left', 'Class / Batch'),
+      el('th', 'col-left', 'Subject'),
+      el('th', '', 'Students Present'),
+      el('th', 'col-left', 'Topic Covered'),
+      el('th', '', 'Action')
     );
     thead.append(hr);
 
     const tbody = el('tbody');
-    teachers.forEach((t, idx) => {
+    filtered.forEach(row => {
       const tr = el('tr');
-      const nameTd = el('td', 'col-name');
-      nameTd.append(makeTeacherDom(t));
+      const dtTd = el('td', 'col-left');
+      dtTd.style.whiteSpace = 'nowrap';
+      dtTd.textContent = humanDate(row.date);
+
+      const presTd = el('td');
+      presTd.append(makePctBadge(Number(row.presentCount) || 0, Number(row.totalCount) || 0));
 
       const actTd = el('td');
-      const actWrap = el('div', 'att-roster-actions');
-      const editBtn = el('button', 'att-sm-btn', 'Edit');
-      editBtn.type = 'button';
-      editBtn.addEventListener('click', () => openTeacherForm(t));
-
       const delBtn = el('button', 'att-sm-btn', 'Remove');
       delBtn.type = 'button';
       delBtn.style.color = '#c8161d';
       delBtn.addEventListener('click', () => {
-        if (window.confirm('Remove ' + t.name + ' from the teachers list?')) {
-          runAdminMutation({action: 'remove_teacher', teacherId: t.id});
+        if (window.confirm('Remove teacher attendance entry for ' + row.teacherName + ' on ' + humanDate(row.date) + '?')) {
+          runAdminMutation({
+            action: 'remove_teacher_attendance',
+            date: row.date,
+            teacherId: row.teacherId,
+            className: row.className,
+            subject: row.subject
+          });
         }
       });
-      actWrap.append(editBtn, delBtn);
-      actTd.append(actWrap);
+      actTd.append(delBtn);
 
       tr.append(
-        el('td', 'col-idx', String(idx + 1).padStart(2, '0')),
-        nameTd,
-        el('td', 'col-left', t.subjectsText || '—'),
-        el('td', 'col-left', summarizeTeacherAssignments(t)),
+        dtTd,
+        el('td', 'col-left', row.teacherName || '—'),
+        el('td', 'col-left', row.className || '—'),
+        el('td', 'col-left', isDailyOnlySubjectName(row.subject) ? 'Daily Attendance' : (row.subject || '—')),
+        presTd,
+        el('td', 'col-left', row.topic || '—'),
         actTd
       );
       tbody.append(tr);
     });
-
-    table.append(thead, tbody);
-    wrap.append(table);
+    tbl.append(thead, tbody);
+    wrap.append(tbl);
     box.append(wrap);
+  }
+
+  if ($('admTchrAttFilter')) {
+    $('admTchrAttFilter').addEventListener('change', e => {
+      admTchrFilterId = e.target.value;
+      renderAdminTeacherAttendanceLog();
+    });
+  }
+  if ($('admTchrAttMonth')) {
+    $('admTchrAttMonth').addEventListener('change', e => {
+      admTchrMonth = e.target.value;
+      renderAdminTeacherAttendanceLog();
+    });
   }
 
   $('admNewTeacherBtn').addEventListener('click', () => openTeacherForm(null));
@@ -1683,13 +2025,11 @@
 
   $('admTeacherForm').addEventListener('submit', async e => {
     e.preventDefault();
-    const assignments = Array.from(document.querySelectorAll('#admTchrAssignChecks input:checked')).map(cb => ({
-      classMatch: cb.dataset.classMatch,
-      subject: cb.dataset.subject
-    }));
+    const assignments = currentCheckedTeacherAssignments();
     const res = await runAdminMutation({
       action: 'save_teacher',
       teacherId: $('admTchrId').value.trim(),
+      teacherCode: $('admTchrCode').value.trim().toUpperCase(),
       name: $('admTchrName').value.trim(),
       qualification: cleanQualification($('admTchrQual').value),
       subjectsText: $('admTchrSubjects').value.trim(),
@@ -1737,6 +2077,33 @@
     $('admParentCode').value = ac.parentCode;
     $('admTeacherPin').value = ac.teacherPin;
     $('admNewAdminPin').value = '';
+
+    const pBox = $('admPersonalTeacherLinks');
+    if (pBox) {
+      pBox.replaceChildren();
+      const teachers = getTeachers();
+      teachers.forEach(t => {
+        const row = el('div', 'att-share-row');
+        const info = el('div', 'att-share-info');
+        info.append(
+          el('span', 'att-tag is-red', (t.subjectsText || 'FACULTY').toUpperCase()),
+          el('strong', '', formatTeacherLabel(t) + (t.code ? '  ·  ' + t.code : '')),
+          el('small', '', t.code ? buildShareUrl('teacher', t.code) : 'Update Code.gs on script.google.com to activate 7-digit personal login code')
+        );
+        const btns = el('div', 'att-share-btns');
+        if (t.code) {
+          const b1 = el('button', 'att-sm-btn', 'Copy 1-Tap Link');
+          b1.type = 'button';
+          b1.addEventListener('click', e => copyText(buildShareUrl('teacher', t.code), e.currentTarget));
+          const b2 = el('button', 'btn btn-primary att-compact-btn', 'Copy WhatsApp Message');
+          b2.type = 'button';
+          b2.addEventListener('click', e => copyText(buildPersonalTeacherWhatsappMsg(t), e.currentTarget));
+          btns.append(b1, b2);
+        }
+        row.append(info, btns);
+        pBox.append(row);
+      });
+    }
   }
 
   $('copyTeacherLinkBtn').addEventListener('click', e => {
@@ -1937,8 +2304,16 @@
   });
 
   // -------------------------------------------------------------------------
-  // TEACHER QUICK-MARK VIEW
+  // TEACHER PORTAL (Attendance + Auto Teacher Attendance + Marks + Manage Students)
   // -------------------------------------------------------------------------
+  document.querySelectorAll('#attTeacherTabs [data-teacher-tab]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      tTab = btn.dataset.teacherTab;
+      showAlert($('attTeacherAlert'), '', '');
+      renderTeacherView();
+    });
+  });
+
   function findRecord(date, className, subject) {
     if (!portalData || !Array.isArray(portalData.records)) return null;
     return portalData.records.find(r => r.date === date && r.className === className && r.subject === subject) || null;
@@ -1979,6 +2354,14 @@
     const tSel = $('attMarkTeacher');
     if (!tSel) return;
     tSel.replaceChildren();
+    const me = portalData && portalData.activeTeacher ? portalData.activeTeacher : null;
+    if (me) {
+      tSel.append(new Option(formatTeacherLabel(me), me.name, true, true));
+      tSel.disabled = true;
+      return;
+    }
+
+    tSel.disabled = false;
     const allTeachers = getTeachers();
     const assigned = teachersForClassSubject(cObj, subject).map(m => m.teacher);
     const assignedIds = new Set(assigned.map(t => t.id));
@@ -2013,9 +2396,90 @@
     }
   }
 
+  function renderTeacherQuickSwitcher(classes) {
+    const card = $('tQuickSwitchCard');
+    const pills = $('tQuickAssignPills');
+    if (!card || !pills) return;
+    pills.replaceChildren();
+    const pairs = [];
+    classes.forEach(c => {
+      (c.subjects || []).forEach(sub => {
+        pairs.push({className: c.name, subject: sub, dailyOnly: isDailyOnlyBatch(c)});
+      });
+    });
+
+    if (!portalData.activeTeacher || pairs.length <= 1) {
+      card.hidden = true;
+      return;
+    }
+    card.hidden = false;
+    pairs.forEach(p => {
+      const active = p.className === tClass && p.subject === tSubject;
+      const lbl = p.dailyOnly ? p.className : (p.className.replace(' · Winter Crash Course', '') + ' · ' + p.subject);
+      const b = el('button', 'att-pill' + (active ? ' is-active' : ''), lbl);
+      b.type = 'button';
+      b.addEventListener('click', () => {
+        tClass = p.className;
+        tSubject = p.subject;
+        rememberSelection(tClass, tSubject);
+        showAlert($('attTeacherAlert'), '', '');
+        renderTeacherView();
+      });
+      pills.append(b);
+    });
+  }
+
   function renderTeacherView() {
     if (!portalData) return;
-    const classes = activeClassesForTeaching();
+    const me = portalData.activeTeacher || null;
+    const sess = 'FACULTY PORTAL · SESSION ' + (portalData.sessionLabel || '2026–27');
+    $('attTeacherSession').textContent = sess;
+
+    if (me) {
+      $('attTeacherHeading').textContent = formatTeacherLabel(me);
+      $('attTeacherSubheading').textContent = (me.subjectsText ? (me.subjectsText + ' · ') : '') +
+        'Your teacher attendance is marked automatically whenever you save daily student attendance.';
+    } else {
+      $('attTeacherHeading').textContent = 'Mark Attendance & Subject Marks';
+      $('attTeacherSubheading').textContent = 'All students start Present by default — tap any absent student and press Save Attendance.';
+    }
+
+    const hasMyLog = Boolean(me) || unlockedRole === 'admin';
+    if ($('tMyLogTabBtn')) $('tMyLogTabBtn').hidden = !hasMyLog;
+    if (!hasMyLog && tTab === 'mylog') tTab = 'attendance';
+
+    document.querySelectorAll('#attTeacherTabs [data-teacher-tab]').forEach(b => {
+      b.classList.toggle('is-active', b.dataset.teacherTab === tTab);
+    });
+    $('tTabAttendance').hidden = tTab !== 'attendance';
+    $('tTabMarks').hidden = tTab !== 'marks';
+    $('tTabStudents').hidden = tTab !== 'students';
+    $('tTabMyLog').hidden = tTab !== 'mylog';
+
+    const classes = tTab === 'students' && !me
+      ? (portalData.classes || []).filter(c => (c.allSubjects || c.subjects || []).length > 0)
+      : classesForTeacherPortal();
+
+    if (classes.length) {
+      if (!classes.some(c => c.name === tClass)) tClass = classes[0].name;
+      const curObj = classes.find(c => c.name === tClass);
+      const availSubs = (tTab === 'students' && !me ? (curObj.allSubjects || curObj.subjects) : curObj.subjects) || [];
+      if (isDailyOnlyBatch(curObj)) {
+        tSubject = availSubs[0] || DAILY_ATT_SUBJECT;
+      } else if (availSubs.indexOf(tSubject) === -1) {
+        tSubject = availSubs[0] || '';
+      }
+    }
+
+    renderTeacherQuickSwitcher(classesForTeacherPortal());
+
+    if (tTab === 'attendance') renderTeacherAttendanceTab(classes);
+    else if (tTab === 'marks') renderTeacherMarksTab(classes);
+    else if (tTab === 'students') renderTeacherStudentsTab(classes);
+    else if (tTab === 'mylog') renderTeacherMyLogTab();
+  }
+
+  function renderTeacherAttendanceTab(classes) {
     const dateInput = $('attMarkDate');
     const classSel = $('attMarkClass');
     const subjSel = $('attMarkSubject');
@@ -2024,34 +2488,32 @@
     dateInput.value = tDate;
     classSel.replaceChildren();
     if (!classes.length) {
-      classSel.append(new Option('No students enrolled yet', ''));
+      classSel.append(new Option('No classes assigned yet', ''));
       subjSel.replaceChildren(new Option('—', ''));
       if (tchrSel) tchrSel.replaceChildren(new Option('—', ''));
       $('attMarkRollWrap').hidden = true;
-      showAlert($('attMarkHolidayNotice'), 'warn', 'No student lists have been added yet. Ask Admin to add students under "1. Students & Batches".');
+      showAlert($('attMarkHolidayNotice'), 'warn', 'No classes or students available yet. Open "3. Students" to add students.');
       return;
     }
 
-    classes.forEach(c => classSel.append(new Option(c.name, c.name)));
-    if (!classes.some(c => c.name === tClass)) tClass = classes[0].name;
-    classSel.value = tClass;
-
-    const cObj = classes.find(c => c.name === tClass);
+    classes.forEach(c => classSel.append(new Option(c.name, c.name, c.name === tClass, c.name === tClass)));
+    const cObj = classes.find(c => c.name === tClass) || classes[0];
     const dailyOnly = isDailyOnlyBatch(cObj);
     subjSel.replaceChildren();
-    cObj.subjects.forEach(s => subjSel.append(new Option(s, s)));
-    if (dailyOnly) {
-      tSubject = cObj.subjects[0] || DAILY_ATT_SUBJECT;
-    } else if (cObj.subjects.indexOf(tSubject) === -1) {
-      tSubject = cObj.subjects[0] || '';
-    }
-    subjSel.value = tSubject;
+    (cObj.subjects || []).forEach(s => subjSel.append(new Option(s, s, s === tSubject, s === tSubject)));
     if ($('attMarkSubjectWrap')) $('attMarkSubjectWrap').hidden = dailyOnly;
     if ($('attTeacherControlsGrid')) $('attTeacherControlsGrid').classList.toggle('is-four', !dailyOnly);
 
     const rec = findRecord(tDate, tClass, tSubject);
     const parsedNote = parseRecordTeacherAndTopic(rec && rec.note ? rec.note : '');
     populateTeacherSelector(cObj, tSubject, parsedNote.teacherName);
+
+    const enrolled = (cObj.students || []).filter(s => s.subjects.indexOf(tSubject) !== -1);
+    if (!enrolled.length) {
+      $('attMarkRollWrap').hidden = true;
+      showAlert($('attMarkHolidayNotice'), 'warn', 'No students listed in ' + cObj.name + (dailyOnly ? '' : (' · ' + tSubject)) + ' yet. Tap "3. Students" above to add students.');
+      return;
+    }
 
     const blockMsg = dateBlockReason(tDate, cObj);
     if (blockMsg) {
@@ -2064,15 +2526,15 @@
     $('attMarkRollWrap').hidden = false;
     tHasSavedRecord = Boolean(rec);
     tAbsentSet = new Set(rec ? rec.absentIds : []);
-    $('attMarkNote').value = parsedNote.topic;
+    $('attMarkNote').value = rec && rec.topic !== undefined ? rec.topic : parsedNote.topic;
     renderTeacherTapList(cObj);
   }
 
   function renderTeacherTapList(cObj) {
-    const classes = activeClassesForTeaching();
+    const classes = classesForTeacherPortal();
     const cls = cObj || classes.find(c => c.name === tClass);
     if (!cls) return;
-    const enrolled = cls.students.filter(s => s.subjects.indexOf(tSubject) !== -1);
+    const enrolled = (cls.students || []).filter(s => s.subjects.indexOf(tSubject) !== -1);
     const listEl = $('attTapList');
     listEl.replaceChildren();
 
@@ -2085,7 +2547,7 @@
       el('span', 'cnt-chip a', absentCount + ' Absent')
     );
 
-    $('attSavedState').textContent = tHasSavedRecord ? '✓ Already recorded (tap Save to update)' : '';
+    $('attSavedState').textContent = tHasSavedRecord ? '✓ Student & Teacher Attendance Recorded (tap Save to update)' : '';
     $('attResetPresentBtn').hidden = absentCount === 0;
     $('attClearDateBtn').hidden = !tHasSavedRecord;
 
@@ -2114,7 +2576,7 @@
 
   $('attMarkClass').addEventListener('change', e => {
     tClass = e.target.value;
-    const cls = activeClassesForTeaching().find(c => c.name === tClass);
+    const cls = classesForTeacherPortal().find(c => c.name === tClass);
     tSubject = cls && cls.subjects[0] ? cls.subjects[0] : '';
     rememberSelection(tClass, tSubject);
     showAlert($('attTeacherAlert'), '', '');
@@ -2141,8 +2603,11 @@
     saveBtn.textContent = clearFlag ? 'Clearing...' : 'Saving...';
     showAlert($('attTeacherAlert'), '', '');
 
-    const chosenTeacher = $('attMarkTeacher') ? $('attMarkTeacher').value : '';
-    const finalNote = composeTeacherNote(chosenTeacher, $('attMarkNote').value.trim());
+    const me = portalData.activeTeacher || null;
+    const chosenTeacherName = me ? me.name : ($('attMarkTeacher') ? $('attMarkTeacher').value : '');
+    const chosenTeacherObj = me || getTeachers().find(t => t.name === chosenTeacherName) || null;
+    const rawTopic = $('attMarkNote').value.trim();
+    const finalNote = composeTeacherNote(chosenTeacherName, rawTopic);
 
     const res = await apiPost({
       action: 'mark',
@@ -2150,6 +2615,9 @@
       date: tDate,
       className: tClass,
       subject: tSubject,
+      teacherId: chosenTeacherObj ? chosenTeacherObj.id : '',
+      teacherName: chosenTeacherName,
+      topic: rawTopic,
       absentIds: Array.from(tAbsentSet),
       note: finalNote,
       clear: clearFlag === true
@@ -2170,17 +2638,504 @@
 
     if (res.saved && res.saved.cleared) {
       const clearLabel = isDailyOnlySubjectName(tSubject) ? tClass : (tClass + ' · ' + tSubject);
-      showAlert($('attTeacherAlert'), 'ok', 'Cleared record for ' + clearLabel + ' (' + humanDate(tDate) + ').');
+      showAlert($('attTeacherAlert'), 'ok', 'Cleared attendance record for ' + clearLabel + ' (' + humanDate(tDate) + ').');
     } else if (res.saved) {
       const s = res.saved;
       const absText = s.absentNames && s.absentNames.length ? 'Absent: ' + s.absentNames.join(', ') : 'All Present';
       const subPart = isDailyOnlySubjectName(s.subject) ? '' : (' · ' + s.subject);
-      showAlert($('attTeacherAlert'), 'ok', 'Saved · ' + s.className + subPart + ' · ' + humanDate(s.date) + ' — ' + s.presentCount + '/' + s.totalCount + ' Present (' + absText + ').');
+      const tchrConfirm = s.teacherMarked && s.teacherName
+        ? (' · Teacher Attendance marked for ' + s.teacherName)
+        : '';
+      showAlert($('attTeacherAlert'), 'ok', '✓ Saved · ' + s.className + subPart + ' · ' + humanDate(s.date) + ' — ' + s.presentCount + '/' + s.totalCount + ' Present (' + absText + ')' + tchrConfirm + '.');
     }
   }
 
   $('attSaveBtn').addEventListener('click', () => submitTeacherMark(false));
   $('attClearDateBtn').addEventListener('click', () => submitTeacherMark(true));
+
+  // Teacher Tab 2: Easy Test / Exam Marks Entry (Date, Total Marks, Marks Obtained)
+  function renderTeacherMarksTab(classes) {
+    const clsSel = $('tMkClass');
+    const subSel = $('tMkSubject');
+    clsSel.replaceChildren();
+    subSel.replaceChildren();
+
+    if (!classes.length) {
+      clsSel.append(new Option('No classes assigned', ''));
+      subSel.append(new Option('—', ''));
+      $('tMarksEntryList').replaceChildren(el('div', 'att-empty', 'Add students in "3. Students" first.'));
+      $('tExistingTestsBar').hidden = true;
+      $('tDeleteTestBtn').hidden = true;
+      return;
+    }
+
+    classes.forEach(c => clsSel.append(new Option(c.name, c.name, c.name === tClass, c.name === tClass)));
+    const cObj = classes.find(c => c.name === tClass) || classes[0];
+    const dailyOnly = isDailyOnlyBatch(cObj);
+    (cObj.subjects || []).forEach(s => subSel.append(new Option(s, s, s === tSubject, s === tSubject)));
+    if ($('tMkSubjectWrap')) $('tMkSubjectWrap').hidden = dailyOnly;
+    if ($('tMarksControlsGrid')) $('tMarksControlsGrid').classList.toggle('is-five', !dailyOnly);
+    if ($('tMarksControlsGrid')) $('tMarksControlsGrid').classList.toggle('is-four', dailyOnly);
+
+    if (!$('tMkDate').value) {
+      $('tMkDate').value = portalData.today || new Date().toISOString().slice(0, 10);
+    }
+
+    renderTeacherMarksRoster(cObj, tSubject);
+  }
+
+  function renderTeacherMarksRoster(cObj, subject) {
+    const existingBar = $('tExistingTestsBar');
+    const seenTests = [];
+    (portalData.marks || []).forEach(m => {
+      if (m.className === cObj.name && m.subject === subject && !seenTests.some(t => t.testName.toLowerCase() === m.testName.toLowerCase())) {
+        seenTests.push({testName: m.testName, maxMarks: m.maxMarks || '', date: m.date || ''});
+      }
+    });
+    seenTests.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+
+    existingBar.replaceChildren();
+    const curTestInput = $('tMkTest').value.trim();
+    const matchedSaved = curTestInput
+      ? seenTests.find(t => t.testName.toLowerCase() === curTestInput.toLowerCase())
+      : null;
+    tLoadedExistingTest = matchedSaved ? matchedSaved.testName : '';
+    $('tDeleteTestBtn').hidden = !tLoadedExistingTest;
+
+    if (seenTests.length) {
+      existingBar.hidden = false;
+      existingBar.append(el('span', '', 'Saved Tests (tap to view or edit):'));
+      seenTests.forEach(t => {
+        const isCurrent = tLoadedExistingTest && t.testName.toLowerCase() === tLoadedExistingTest.toLowerCase();
+        const dtPart = t.date ? (' · ' + shortDateParts(t.date).dayMonth) : '';
+        const mxPart = t.maxMarks ? (' (Total ' + t.maxMarks + ')') : '';
+        const chip = el('button', 'att-filter-chip' + (isCurrent ? ' is-active' : ''), t.testName + dtPart + mxPart);
+        chip.type = 'button';
+        chip.addEventListener('click', () => {
+          $('tMkTest').value = t.testName;
+          $('tMkMax').value = t.maxMarks;
+          if (t.date) $('tMkDate').value = t.date;
+          renderTeacherMarksRoster(cObj, subject);
+        });
+        existingBar.append(chip);
+      });
+    } else {
+      existingBar.hidden = true;
+    }
+
+    const box = $('tMarksEntryList');
+    box.replaceChildren();
+    const enrolled = (cObj.students || []).filter(s => s.subjects.indexOf(subject) !== -1);
+    if (!enrolled.length) {
+      box.append(el('div', 'att-empty', 'No students listed in this subject yet. Open "3. Students" to add students.'));
+      return;
+    }
+
+    const head = el('div', 'att-tmk-head');
+    head.append(
+      el('span', '', '#'),
+      el('span', '', 'Student Name'),
+      el('span', '', 'Marks Obtained'),
+      el('span', '', 'Remark (Optional)')
+    );
+    box.append(head);
+
+    const curMaxStr = $('tMkMax').value.trim();
+    const testKey = curTestInput.toLowerCase();
+
+    enrolled.forEach((stu, idx) => {
+      const existing = testKey
+        ? (portalData.marks || []).find(m => m.className === cObj.name && m.subject === subject && m.testName.toLowerCase() === testKey && m.studentId === stu.id)
+        : null;
+
+      const row = el('div', 'att-tmk-row');
+      row.dataset.studentId = stu.id;
+      row.dataset.studentName = stu.name;
+
+      const numSpan = el('span', 'att-tap-num', String(idx + 1).padStart(2, '0'));
+      const nmStrong = el('strong', '', stu.name);
+      nmStrong.style.fontSize = '14px';
+
+      const scoreWrap = el('div', 'att-tmk-score-wrap');
+      const scInp = document.createElement('input');
+      scInp.type = 'text';
+      scInp.inputMode = 'decimal';
+      scInp.className = 'tmk-score';
+      scInp.placeholder = 'Marks';
+      scInp.value = existing ? existing.score : '';
+
+      const ofSpan = el('span', 'att-tmk-of', curMaxStr ? ('/ ' + curMaxStr) : '');
+      const liveBadgeWrap = el('span');
+
+      function refreshLiveScoreState() {
+        const mxVal = $('tMkMax').value.trim();
+        ofSpan.textContent = mxVal ? ('/ ' + mxVal) : '';
+        liveBadgeWrap.replaceChildren();
+        scInp.classList.remove('is-over');
+        const raw = scInp.value.trim();
+        if (!raw) return;
+        if (/^(ab|absent)$/i.test(raw)) {
+          liveBadgeWrap.append(el('span', 'att-status-word a', 'AB'));
+          return;
+        }
+        const sNum = Number(raw);
+        const mNum = Number(mxVal);
+        if (Number.isFinite(sNum) && Number.isFinite(mNum) && mNum > 0) {
+          if (sNum > mNum || sNum < 0) {
+            scInp.classList.add('is-over');
+          } else {
+            const pct = Math.round((sNum / mNum) * 100);
+            const cls = pct >= 80 ? 'pct-pill good' : pct < 50 ? 'pct-pill low' : 'pct-pill';
+            liveBadgeWrap.append(el('span', cls, pct + '%'));
+          }
+        }
+      }
+
+      scInp.addEventListener('input', refreshLiveScoreState);
+      refreshLiveScoreState();
+      scoreWrap.append(scInp, ofSpan, liveBadgeWrap);
+
+      const rmInp = document.createElement('input');
+      rmInp.type = 'text';
+      rmInp.className = 'att-tmk-rem tmk-rem';
+      rmInp.placeholder = 'Remark (optional)';
+      rmInp.value = existing ? (existing.remarks || '') : '';
+
+      row.append(numSpan, nmStrong, scoreWrap, rmInp);
+      box.append(row);
+    });
+  }
+
+  $('tMkClass').addEventListener('change', e => {
+    tClass = e.target.value;
+    const cls = classesForTeacherPortal().find(c => c.name === tClass);
+    tSubject = cls && cls.subjects[0] ? cls.subjects[0] : '';
+    rememberSelection(tClass, tSubject);
+    renderTeacherView();
+  });
+
+  $('tMkSubject').addEventListener('change', e => {
+    tSubject = e.target.value;
+    rememberSelection(tClass, tSubject);
+    renderTeacherView();
+  });
+
+  $('tMkMax').addEventListener('input', () => {
+    const mxVal = $('tMkMax').value.trim();
+    document.querySelectorAll('#tMarksEntryList .att-tmk-row').forEach(r => {
+      const inp = r.querySelector('.tmk-score');
+      if (inp) inp.dispatchEvent(new Event('input'));
+      const ofEl = r.querySelector('.att-tmk-of');
+      if (ofEl) ofEl.textContent = mxVal ? ('/ ' + mxVal) : '';
+    });
+  });
+
+  $('tMkTest').addEventListener('input', () => {
+    const cObj = classesForTeacherPortal().find(c => c.name === tClass);
+    if (cObj) renderTeacherMarksRoster(cObj, tSubject);
+  });
+
+  $('tNewTestClearBtn').addEventListener('click', () => {
+    $('tMkTest').value = '';
+    $('tMkMax').value = '';
+    $('tMkDate').value = portalData.today || new Date().toISOString().slice(0, 10);
+    tLoadedExistingTest = '';
+    const cObj = classesForTeacherPortal().find(c => c.name === tClass);
+    if (cObj) renderTeacherMarksRoster(cObj, tSubject);
+    $('tMkMax').focus();
+  });
+
+  $('tSaveMarksBtn').addEventListener('click', async () => {
+    if (busy || !portalData) return;
+    const maxMarks = $('tMkMax').value.trim();
+    const dateVal = $('tMkDate').value || portalData.today || new Date().toISOString().slice(0, 10);
+    if (!maxMarks || Number(maxMarks) <= 0) {
+      showAlert($('attTeacherAlert'), 'error', 'Please enter Total Marks (e.g. 20, 50, 80) before saving.');
+      $('tMkMax').focus();
+      return;
+    }
+
+    let testName = $('tMkTest').value.trim();
+    if (!testName) {
+      const dp = shortDateParts(dateVal);
+      testName = 'Test (' + dp.dayMonth + ')';
+      $('tMkTest').value = testName;
+    }
+
+    const rows = Array.from(document.querySelectorAll('#tMarksEntryList .att-tmk-row'));
+    const numMax = Number(maxMarks);
+    const entries = [];
+    for (const r of rows) {
+      const sc = r.querySelector('.tmk-score').value.trim();
+      const rm = r.querySelector('.tmk-rem').value.trim();
+      if (sc && !/^(ab|absent)$/i.test(sc)) {
+        const sNum = Number(sc);
+        if (!Number.isFinite(sNum) || sNum < 0 || sNum > numMax) {
+          showAlert($('attTeacherAlert'), 'error', 'Check marks for ' + r.dataset.studentName + ': "' + sc + '" must be between 0 and Total Marks (' + maxMarks + '), or AB.');
+          return;
+        }
+      }
+      entries.push({studentId: r.dataset.studentId, score: sc, remarks: rm});
+    }
+
+    busy = true;
+    $('tSaveMarksBtn').disabled = true;
+    $('tSaveMarksBtn').textContent = 'Saving...';
+    showAlert($('attTeacherAlert'), '', '');
+
+    const res = await apiPost({
+      action: 'save_marks',
+      code: activeCode,
+      className: tClass,
+      subject: tSubject,
+      date: dateVal,
+      maxMarks: maxMarks,
+      testName: testName,
+      entries: entries
+    });
+
+    busy = false;
+    $('tSaveMarksBtn').disabled = false;
+    $('tSaveMarksBtn').textContent = 'Save Marks';
+
+    if (!res || !res.ok) {
+      showAlert($('attTeacherAlert'), 'error', (res && res.message) || 'Could not save marks.');
+      return;
+    }
+    if (res.savedTestName) $('tMkTest').value = res.savedTestName;
+    applyPortalData(res, false);
+    showAlert($('attTeacherAlert'), 'ok', res.notice || 'Saved test marks.');
+  });
+
+  $('tDeleteTestBtn').addEventListener('click', async () => {
+    if (busy || !tLoadedExistingTest) return;
+    if (!window.confirm('Delete all saved marks for "' + tLoadedExistingTest + '"?')) return;
+    busy = true;
+    showAlert($('attTeacherAlert'), '', '');
+    const res = await apiPost({
+      action: 'delete_test_marks',
+      code: activeCode,
+      className: tClass,
+      subject: tSubject,
+      testName: tLoadedExistingTest
+    });
+    busy = false;
+    if (!res || !res.ok) {
+      showAlert($('attTeacherAlert'), 'error', (res && res.message) || 'Could not delete test.');
+      return;
+    }
+    $('tMkTest').value = '';
+    $('tMkMax').value = '';
+    applyPortalData(res, false);
+    showAlert($('attTeacherAlert'), 'ok', res.notice || 'Deleted test marks.');
+  });
+
+  // Teacher Tab 3: Add or Remove Students in Teacher's Subject List
+  function renderTeacherStudentsTab(classes) {
+    const clsSel = $('tStuClass');
+    const subSel = $('tStuSubject');
+    const box = $('tStudentsRosterBox');
+    clsSel.replaceChildren();
+    subSel.replaceChildren();
+    box.replaceChildren();
+
+    if (!classes.length) {
+      clsSel.append(new Option('No classes assigned', ''));
+      subSel.append(new Option('—', ''));
+      box.append(el('div', 'att-empty', 'No classes assigned to this code yet.'));
+      return;
+    }
+
+    classes.forEach(c => clsSel.append(new Option(c.name, c.name, c.name === tClass, c.name === tClass)));
+    const cObj = classes.find(c => c.name === tClass) || classes[0];
+    const dailyOnly = isDailyOnlyBatch(cObj);
+    const availSubs = (portalData.activeTeacher ? cObj.subjects : (cObj.allSubjects || cObj.subjects)) || [];
+    availSubs.forEach(s => subSel.append(new Option(s, s, s === tSubject, s === tSubject)));
+    if ($('tStuSubjectWrap')) $('tStuSubjectWrap').hidden = dailyOnly;
+    if ($('tStuSelectGrid')) $('tStuSelectGrid').style.gridTemplateColumns = dailyOnly ? '1fr' : '1fr 1fr';
+
+    const scopeTitle = dailyOnly ? cObj.name : (cObj.name + ' · ' + tSubject);
+    $('tStuAddHeading').textContent = 'Add Student(s) to ' + scopeTitle;
+
+    const enrolled = (cObj.students || []).filter(s => s.subjects.indexOf(tSubject) !== -1);
+    $('tStuListHeading').textContent = scopeTitle + ' (' + enrolled.length + (enrolled.length === 1 ? ' Student)' : ' Students)');
+
+    if (!enrolled.length) {
+      box.append(el('div', 'att-empty', 'No students in ' + scopeTitle + ' yet. Add student names above.'));
+      return;
+    }
+
+    const wrap = el('div', 'att-table-wrap');
+    const tbl = el('table', 'att-table');
+    const thead = el('thead');
+    const hr = el('tr');
+    hr.append(
+      el('th', 'col-idx', '#'),
+      el('th', 'col-name', 'Student Name'),
+      el('th', 'col-left', dailyOnly ? 'Attendance Mode' : 'Subject'),
+      el('th', '', 'Action')
+    );
+    thead.append(hr);
+
+    const tbody = el('tbody');
+    enrolled.forEach((stu, idx) => {
+      const tr = el('tr');
+      const actTd = el('td');
+      const remBtn = el('button', 'att-sm-btn', 'Remove');
+      remBtn.type = 'button';
+      remBtn.style.color = '#c8161d';
+      remBtn.addEventListener('click', async () => {
+        if (!window.confirm('Remove ' + stu.name + ' from ' + scopeTitle + '?')) return;
+        if (busy) return;
+        busy = true;
+        showAlert($('attTeacherAlert'), '', '');
+        const res = await apiPost({
+          action: 'teacher_remove_student',
+          code: activeCode,
+          studentId: stu.id,
+          className: cObj.name,
+          subject: tSubject
+        });
+        busy = false;
+        if (!res || !res.ok) {
+          showAlert($('attTeacherAlert'), 'error', (res && res.message) || 'Could not remove student.');
+          return;
+        }
+        applyPortalData(res, false);
+        showAlert($('attTeacherAlert'), 'ok', res.notice || ('Removed ' + stu.name + '.'));
+      });
+      actTd.append(remBtn);
+
+      tr.append(
+        el('td', 'col-idx', String(idx + 1).padStart(2, '0')),
+        el('td', 'col-name', stu.name),
+        el('td', 'col-left', dailyOnly ? 'Daily Attendance (One-to-One)' : tSubject),
+        actTd
+      );
+      tbody.append(tr);
+    });
+    tbl.append(thead, tbody);
+    wrap.append(tbl);
+    box.append(wrap);
+  }
+
+  $('tStuClass').addEventListener('change', e => {
+    tClass = e.target.value;
+    const me = portalData && portalData.activeTeacher;
+    const list = !me ? (portalData.classes || []) : classesForTeacherPortal();
+    const cls = list.find(c => c.name === tClass);
+    const subs = cls ? ((me ? cls.subjects : (cls.allSubjects || cls.subjects)) || []) : [];
+    tSubject = subs[0] || '';
+    rememberSelection(tClass, tSubject);
+    renderTeacherView();
+  });
+
+  $('tStuSubject').addEventListener('change', e => {
+    tSubject = e.target.value;
+    rememberSelection(tClass, tSubject);
+    renderTeacherView();
+  });
+
+  $('tAddStudentsForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    if (busy || !portalData) return;
+    const names = $('tStuNames').value.split(/\r?\n/).map(cleanStudentName).filter(Boolean);
+    if (!names.length) {
+      showAlert($('attTeacherAlert'), 'error', 'Enter at least one student name.');
+      return;
+    }
+    busy = true;
+    showAlert($('attTeacherAlert'), '', '');
+    const res = await apiPost({
+      action: 'teacher_add_students',
+      code: activeCode,
+      className: tClass,
+      subject: tSubject,
+      names: names
+    });
+    busy = false;
+    if (!res || !res.ok) {
+      showAlert($('attTeacherAlert'), 'error', (res && res.message) || 'Could not add student(s).');
+      return;
+    }
+    $('tStuNames').value = '';
+    applyPortalData(res, false);
+    showAlert($('attTeacherAlert'), 'ok', res.notice || 'Added student(s).');
+  });
+
+  // Teacher Tab 4: My Classes Conducted (Automatic Teacher Attendance Log)
+  function renderTeacherMyLogTab() {
+    const me = portalData.activeTeacher || null;
+    const logs = (portalData.teacherAttendance || [])
+      .filter(ta => !me || ta.teacherId === me.id || ta.teacherName === me.name)
+      .slice()
+      .sort((a, b) => b.date.localeCompare(a.date));
+
+    const uniqueDays = new Set(logs.map(l => l.date)).size;
+    const statsBox = $('tMyStatsGrid');
+    statsBox.replaceChildren();
+
+    const s1 = el('div', 'att-stat-box is-good');
+    s1.append(el('span', '', 'Classes Conducted'), el('strong', '', String(logs.length)), el('small', '', 'Auto-marked on attendance save'));
+
+    const s2 = el('div', 'att-stat-box');
+    s2.append(el('span', '', 'Active Teaching Days'), el('strong', '', String(uniqueDays)), el('small', '', uniqueDays === 1 ? '1 calendar day' : (uniqueDays + ' calendar days')));
+
+    const s3 = el('div', 'att-stat-box');
+    s3.append(
+      el('span', '', 'Faculty'),
+      el('strong', '', me ? me.name : 'All Faculty'),
+      el('small', '', me ? (me.subjectsText || 'Assigned subjects') : 'Institute register')
+    );
+
+    const lastDate = logs[0] ? humanDate(logs[0].date) : '—';
+    const s4 = el('div', 'att-stat-box');
+    s4.append(el('span', '', 'Last Class Marked'), el('strong', '', logs[0] ? shortDateParts(logs[0].date).dayMonth : '—'), el('small', '', lastDate));
+    statsBox.append(s1, s2, s3, s4);
+
+    const tblBox = $('tMyClassesTable');
+    tblBox.replaceChildren();
+    if (!logs.length) {
+      tblBox.append(el('div', 'att-empty', 'No classes marked yet. As soon as you mark and save student attendance in "1. Attendance", your teacher attendance for that date is logged here automatically.'));
+      return;
+    }
+
+    const wrap = el('div', 'att-table-wrap');
+    const tbl = el('table', 'att-table');
+    const thead = el('thead');
+    const hr = el('tr');
+    hr.append(
+      el('th', 'col-idx', '#'),
+      el('th', 'col-left', 'Date'),
+      el('th', 'col-left', 'Class / Batch'),
+      el('th', 'col-left', 'Subject'),
+      el('th', '', 'Student Attendance'),
+      el('th', 'col-left', 'Topic Covered')
+    );
+    thead.append(hr);
+
+    const tbody = el('tbody');
+    logs.forEach((l, idx) => {
+      const tr = el('tr');
+      const dtTd = el('td', 'col-left');
+      dtTd.style.whiteSpace = 'nowrap';
+      dtTd.textContent = humanDate(l.date);
+      const stTd = el('td');
+      stTd.append(makePctBadge(Number(l.presentCount) || 0, Number(l.totalCount) || 0));
+      tr.append(
+        el('td', 'col-idx', String(idx + 1).padStart(2, '0')),
+        dtTd,
+        el('td', 'col-left', l.className || '—'),
+        el('td', 'col-left', isDailyOnlySubjectName(l.subject) ? 'Daily Attendance' : (l.subject || '—')),
+        stTd,
+        el('td', 'col-left', l.topic || '—')
+      );
+      tbody.append(tr);
+    });
+    tbl.append(thead, tbody);
+    wrap.append(tbl);
+    tblBox.append(wrap);
+  }
 
   // -------------------------------------------------------------------------
   // PARENT & STUDENT CLEAN ATTENDANCE (DATE-WISE & SUBJECT-WISE) + MARKS VIEW
