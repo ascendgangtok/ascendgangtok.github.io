@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#ef1c24">
   <link rel="icon" type="image/png" href="../assets/favicon.png">
   <link rel="stylesheet" href="../styles.css">
-  <link rel="stylesheet" href="attendance.css?v=7">
+  <link rel="stylesheet" href="attendance.css?v=8">
 </head>
 <body data-page="attendance">
 <header class="site-header att-header">
@@ -139,7 +139,8 @@
           <div class="att-batch-filter" id="admProgFilter">
             <button class="att-filter-chip is-active" type="button" data-prog-filter="ALL">All Batches</button>
             <button class="att-filter-chip" type="button" data-prog-filter="Crash Course">Winter Crash Course</button>
-            <button class="att-filter-chip" type="button" data-prog-filter="Regular">Regular Batches</button>
+            <button class="att-filter-chip" type="button" data-prog-filter="One-to-One">1-to-1 &amp; Unassigned</button>
+            <button class="att-filter-chip" type="button" data-prog-filter="Regular">NEET 2027 &amp; Regular</button>
           </div>
 
           <div class="att-pill-row" id="admClassPills"></div>
@@ -195,7 +196,21 @@
               <div class="att-check-row" id="admStuSubjectChecks" style="margin-top:6px"></div>
             </div>
             <div class="att-daily-mode-note" id="admStuDailyNote" hidden>
-              <b>Daily Attendance Mode (One-to-One):</b> Attendance for these students is recorded once per day without splitting by subjects.
+              <b>Daily Attendance Mode (1-to-1 / Unassigned):</b> Attendance is recorded once per day without splitting by subjects. Assign teacher(s) below now, or leave unassigned and assign later.
+            </div>
+            <div class="att-controls-grid" id="admStuIndividualMeta" style="grid-template-columns:1fr 1.5fr;margin-bottom:12px" hidden>
+              <div class="att-control">
+                <label for="admStuGrade">Student's Class / Board (optional)</label>
+                <input type="text" id="admStuGrade" maxlength="60" placeholder="e.g. ICSE Class 10 / CBSE Class 9">
+              </div>
+              <div class="att-control">
+                <label for="admStuOptedSubs">Opted Subjects (for reference, optional)</label>
+                <input type="text" id="admStuOptedSubs" maxlength="160" placeholder="e.g. Physics, Chemistry, Mathematics, Biology">
+              </div>
+            </div>
+            <div class="att-field" id="admAddStuTeacherField" style="margin-bottom:12px" hidden>
+              <span>Assign Teacher(s) &amp; Subject(s) for These Student(s) (optional — you can also assign later):</span>
+              <div id="admAddStuTeacherRows" class="att-stu-tchr-grid" style="margin-top:6px"></div>
             </div>
             <label class="att-field">
               <span>Write Student Name(s) — type one name, or paste an entire batch list (one student per line):</span>
@@ -216,6 +231,7 @@
               <div class="att-batch-filter" style="margin:8px 0 0" id="admRosterScopeBar">
                 <button class="att-filter-chip is-active" type="button" data-roster-scope="batch">Selected Class / Batch</button>
                 <button class="att-filter-chip" type="button" data-roster-scope="all">All Classes &amp; Batches</button>
+                <button class="att-filter-chip" type="button" data-roster-scope="unassigned" id="admUnassignedScopeBtn">Pending Assignment</button>
               </div>
             </div>
             <div class="att-btn-group">
@@ -646,7 +662,7 @@
   </div>
 </footer>
 
-<script src="attendance-config.js?v=7"></script>
-<script src="attendance.js?v=7"></script>
+<script src="attendance-config.js?v=8"></script>
+<script src="attendance.js?v=8"></script>
 </body>
 </html>

@@ -17,8 +17,8 @@
   const STORAGE_TEACHER_PIN = 'ascend_att_teacher_pin';
   const STORAGE_ADMIN_PIN = 'ascend_att_admin_pin';
   const STORAGE_LAST_SEL = 'ascend_att_last_selection';
-  const STORAGE_DEMO_DB = 'ascend_att_local_preview_db_v5';
-  const STORAGE_TEACHERS_LOCAL = 'ascend_att_teachers_local_v1';
+  const STORAGE_DEMO_DB = 'ascend_att_local_preview_db_v6';
+  const STORAGE_TEACHERS_LOCAL = 'ascend_att_teachers_local_v2';
   const TIMEOUT_MS = 25000;
 
   const cfg = window.ASCEND_ATTENDANCE_CONFIG || {};
@@ -158,11 +158,8 @@
       qualification: 'M.Sc., Ph.D.',
       subjectsText: 'Chemistry & Biology',
       assignments: [
-        {classMatch: 'CBSE Class 12 Science', subject: 'Chemistry'},
-        {classMatch: 'CBSE Class 10', subject: 'Science', detail: 'Chemistry & Biology'},
-        {classMatch: 'ICSE Class 10', subject: 'Chemistry'},
-        {classMatch: 'ICSE Class 10', subject: 'Biology'},
-        {classMatch: 'NEET', subject: 'Chemistry'}
+        {classMatch: 'CBSE Class 10 · Winter Crash Course', subject: 'Science', detail: 'Chemistry & Biology'},
+        {classMatch: 'CBSE Class 12 Science · Winter Crash Course', subject: 'Chemistry'}
       ]
     },
     {
@@ -171,8 +168,7 @@
       qualification: 'M.Sc., Ph.D. Scholar',
       subjectsText: 'Physics',
       assignments: [
-        {classMatch: 'CBSE Class 12 Science', subject: 'Physics'},
-        {classMatch: 'NEET', subject: 'Physics'}
+        {classMatch: 'CBSE Class 12 Science · Winter Crash Course', subject: 'Physics'}
       ]
     },
     {
@@ -181,7 +177,7 @@
       qualification: 'M.Sc., Ph.D. Scholar',
       subjectsText: 'Mathematics',
       assignments: [
-        {classMatch: 'CBSE Class 12 Science', subject: 'Mathematics'}
+        {classMatch: 'CBSE Class 12 Science · Winter Crash Course', subject: 'Mathematics'}
       ]
     },
     {
@@ -190,10 +186,8 @@
       qualification: 'M.Sc.',
       subjectsText: 'Mathematics & Physics',
       assignments: [
-        {classMatch: 'CBSE Class 10', subject: 'Mathematics'},
-        {classMatch: 'CBSE Class 10', subject: 'Science', detail: 'Physics'},
-        {classMatch: 'ICSE Class 10', subject: 'Mathematics'},
-        {classMatch: 'ICSE Class 10', subject: 'Physics'}
+        {classMatch: 'CBSE Class 10 · Winter Crash Course', subject: 'Mathematics'},
+        {classMatch: 'CBSE Class 10 · Winter Crash Course', subject: 'Science', detail: 'Physics'}
       ]
     },
     {
@@ -202,9 +196,7 @@
       qualification: 'M.Sc.',
       subjectsText: 'Mathematics',
       assignments: [
-        {classMatch: 'CBSE Class 10', subject: 'Mathematics'},
-        {classMatch: 'CBSE Class 8 · Regular Batch', subject: 'Mathematics'},
-        {classMatch: 'CBSE Class 9 · Regular Batch', subject: 'Mathematics'}
+        {classMatch: 'CBSE Class 10 · Winter Crash Course', subject: 'Mathematics'}
       ]
     },
     {
@@ -213,8 +205,7 @@
       qualification: 'M.Sc. Botany, B.Ed.',
       subjectsText: 'Biology',
       assignments: [
-        {classMatch: 'CBSE Class 12 Science', subject: 'Biology'},
-        {classMatch: 'NEET', subject: 'Biology'}
+        {classMatch: 'CBSE Class 12 Science · Winter Crash Course', subject: 'Biology'}
       ]
     },
     {
@@ -223,8 +214,8 @@
       qualification: 'M.A. Geography, B.Ed.',
       subjectsText: 'Geography & Economics',
       assignments: [
-        {classMatch: 'CBSE Class 12 Humanities', subject: 'Geography'},
-        {classMatch: 'CBSE Class 12 Humanities', subject: 'Economics'}
+        {classMatch: 'CBSE Class 12 Humanities · Winter Crash Course', subject: 'Geography'},
+        {classMatch: 'CBSE Class 12 Humanities · Winter Crash Course', subject: 'Economics'}
       ]
     },
     {
@@ -233,7 +224,7 @@
       qualification: 'M.A. History, B.Ed.',
       subjectsText: 'History',
       assignments: [
-        {classMatch: 'CBSE Class 12 Humanities', subject: 'History'}
+        {classMatch: 'CBSE Class 12 Humanities · Winter Crash Course', subject: 'History'}
       ]
     },
     {
@@ -242,7 +233,7 @@
       qualification: 'M.A. Political Science, B.Ed.',
       subjectsText: 'Political Science',
       assignments: [
-        {classMatch: 'CBSE Class 12 Humanities', subject: 'Political Science'}
+        {classMatch: 'CBSE Class 12 Humanities · Winter Crash Course', subject: 'Political Science'}
       ]
     },
     {
@@ -251,16 +242,22 @@
       qualification: 'B.A., B.Ed.',
       subjectsText: 'Social Science (SST)',
       assignments: [
-        {classMatch: 'CBSE Class 10', subject: 'Social Science (SST)'},
-        {classMatch: 'CBSE Class 9 · Regular Batch', subject: 'Social Science'}
+        {classMatch: 'CBSE Class 10 · Winter Crash Course', subject: 'Social Science (SST)'}
       ]
     }
   ];
 
   const DAILY_ATT_SUBJECT = 'Daily Attendance';
+  const ONE_TO_ONE_CLASS_NAME = 'One-to-One Tuition · 1-to-1 Course';
+  const UNASSIGNED_CLASS_NAME = 'Unassigned Students · Pending Assignment';
 
   function isDailyOnlySubjectName(sub) {
     return /^daily(\s+attendance)?$/i.test(String(sub || '').trim());
+  }
+
+  function isUnassignedPoolBatch(cObj) {
+    if (!cObj) return false;
+    return Boolean(cObj.unassignedPool === true || cObj.name === UNASSIGNED_CLASS_NAME || /^unassigned\b/i.test(String(cObj.name || '').trim()));
   }
 
   function isDailyOnlyBatch(cObj) {
@@ -269,11 +266,39 @@
     return subs.length === 1 && isDailyOnlySubjectName(subs[0]);
   }
 
+  function isStudentPendingAssignment(stu, cls) {
+    if (isUnassignedPoolBatch(cls)) return true;
+    if (isDailyOnlyBatch(cls) && (!stu || !Array.isArray(stu.studentTeachers) || stu.studentTeachers.length === 0)) return true;
+    return false;
+  }
+
+  function resolveProgrammeForClass(fullName, batchName) {
+    const combined = String(fullName || '') + ' ' + String(batchName || '');
+    if (/one-to-one|1-to-1|unassigned/i.test(combined)) return 'One-to-One';
+    if (/crash/i.test(combined)) return 'Crash Course';
+    return 'Regular';
+  }
+
   function formatStudentSubjectsLabel(stu, cls) {
-    if (isDailyOnlyBatch(cls)) return 'Daily Attendance (One-to-One)';
+    if (isUnassignedPoolBatch(cls)) return 'Unassigned (Holding Pool)';
+    if (isDailyOnlyBatch(cls)) return 'Daily Attendance (1-to-1)';
     const subs = stu && Array.isArray(stu.subjects) ? stu.subjects : [];
-    if (subs.length === 1 && isDailyOnlySubjectName(subs[0])) return 'Daily Attendance (One-to-One)';
+    if (subs.length === 1 && isDailyOnlySubjectName(subs[0])) return 'Daily Attendance (1-to-1)';
     return subs.join(', ');
+  }
+
+  function studentContextTagText(stu) {
+    if (!stu) return '';
+    const subInfo = String(stu.myAssignedSubjects || stu.optedSubjects || '').trim();
+    const grd = String(stu.gradeLabel || '').trim();
+    return [grd, subInfo].filter(Boolean).join(' · ');
+  }
+
+  function formatTeacherLogSubject(row) {
+    if (!row) return '—';
+    if (row.subjectDetail) return '1-to-1: ' + row.subjectDetail;
+    if (isDailyOnlySubjectName(row.subject)) return 'Daily Attendance (1-to-1)';
+    return row.subject || '—';
   }
 
   function suggestSevenCharTeacherCode(rawName, assignments, existingTeachers, currentId) {
@@ -441,9 +466,10 @@
         {name: 'CBSE Class 10 · Winter Crash Course', classGroup: 'CBSE Class 10', batchName: 'Winter Crash Course', subjects: ['Mathematics', 'Science', 'Social Science (SST)', 'English', 'Nepali', 'Hindi'], programme: 'Crash Course', startDate: '', endDate: ''},
         {name: 'CBSE Class 12 Science · Winter Crash Course', classGroup: 'CBSE Class 12 Science', batchName: 'Winter Crash Course', subjects: ['Physics', 'Chemistry', 'Mathematics', 'Biology'], programme: 'Crash Course', startDate: '', endDate: ''},
         {name: 'CBSE Class 12 Humanities · Winter Crash Course', classGroup: 'CBSE Class 12 Humanities', batchName: 'Winter Crash Course', subjects: ['History', 'Geography', 'Political Science', 'Economics', 'Sociology'], programme: 'Crash Course', startDate: '', endDate: ''},
-        {name: 'One-to-One Tuition · Winter Crash Course', classGroup: 'One-to-One Tuition', batchName: 'Winter Crash Course', subjects: ['Daily Attendance'], programme: 'Crash Course', startDate: '', endDate: ''},
+        {name: ONE_TO_ONE_CLASS_NAME, classGroup: 'One-to-One Tuition', batchName: '1-to-1 Course', subjects: ['Daily Attendance'], programme: 'One-to-One', startDate: '', endDate: ''},
+        {name: UNASSIGNED_CLASS_NAME, classGroup: 'Unassigned Students', batchName: 'Pending Assignment', subjects: ['Daily Attendance'], programme: 'One-to-One', unassignedPool: true, startDate: '', endDate: ''},
         {name: 'ICSE Class 10 · Winter Crash Course', classGroup: 'ICSE Class 10', batchName: 'Winter Crash Course', subjects: ['Mathematics', 'Physics', 'Chemistry', 'Biology', 'Computer', 'Geography', 'History', 'Hindi'], programme: 'Crash Course', startDate: '', endDate: ''},
-        {name: 'NEET · Winter Crash Course', classGroup: 'NEET', batchName: 'Winter Crash Course', subjects: ['Physics', 'Chemistry', 'Biology'], programme: 'Crash Course', startDate: '', endDate: ''},
+        {name: 'NEET · Course 2027', classGroup: 'NEET', batchName: 'Course 2027', subjects: ['Physics', 'Chemistry', 'Biology'], programme: 'Regular', startDate: '', endDate: ''},
         {name: 'CBSE Class 8 · Regular Batch', classGroup: 'CBSE Class 8', batchName: 'Regular Batch', subjects: ['Mathematics', 'Science', 'Social Science', 'English'], programme: 'Regular', startDate: '', endDate: ''},
         {name: 'CBSE Class 9 · Regular Batch', classGroup: 'CBSE Class 9', batchName: 'Regular Batch', subjects: ['Mathematics', 'Science', 'Social Science', 'English'], programme: 'Regular', startDate: '', endDate: ''},
         {name: 'CBSE Class 10 · Regular Batch', classGroup: 'CBSE Class 10', batchName: 'Regular Batch', subjects: ['Mathematics', 'Science', 'Social Science (SST)', 'English'], programme: 'Regular', startDate: '', endDate: ''},
@@ -489,30 +515,54 @@
     localStorage.setItem(STORAGE_DEMO_DB, JSON.stringify(db));
   }
 
+  function sanitizeDemoStudentTeachers(rawList, teachersList) {
+    if (!Array.isArray(rawList)) return [];
+    const out = [];
+    rawList.forEach(item => {
+      if (!item || !item.teacherId) return;
+      const tObj = (teachersList || []).find(t => t.id === item.teacherId);
+      if (!tObj || out.some(x => x.teacherId === tObj.id)) return;
+      out.push({
+        teacherId: tObj.id,
+        teacherName: tObj.name,
+        subjects: String(item.subjects || '').trim()
+      });
+    });
+    return out;
+  }
+
   function buildDemoState(db, role) {
     const allClasses = db.classes.map(c => {
       const parsed = splitClassBatch(c.name);
-      const stu = db.students.filter(s => s.className === c.name);
+      const unassignedPool = isUnassignedPoolBatch(c);
+      if (unassignedPool && role !== 'admin') return null;
+      const stu = db.students.filter(s => s.className === c.name).map(s => ({
+        ...s,
+        gradeLabel: s.gradeLabel || '',
+        optedSubjects: s.optedSubjects || '',
+        studentTeachers: Array.isArray(s.studentTeachers) ? s.studentTeachers : []
+      }));
       const actSub = c.subjects.filter(sub => stu.some(s => s.subjects.indexOf(sub) !== -1));
       return {
         name: c.name,
         classGroup: c.classGroup || parsed.classGroup,
         batchName: c.batchName !== undefined ? c.batchName : parsed.batchName,
-        programme: c.programme || (/crash/i.test(c.name) ? 'Crash Course' : 'Regular'),
+        programme: c.programme || resolveProgrammeForClass(c.name, parsed.batchName),
+        unassignedPool: unassignedPool,
         startDate: c.startDate || '',
         endDate: c.endDate || '',
         allSubjects: c.subjects,
         subjects: role === 'admin' ? c.subjects : actSub,
         students: stu
       };
-    });
+    }).filter(Boolean);
     const out = {
       ok: true,
-      apiVersion: 4,
+      apiVersion: 5,
       role: role,
       sessionLabel: db.sessionLabel,
       today: new Date().toISOString().slice(0, 10),
-      classes: role === 'admin' ? allClasses : allClasses.filter(c => c.students.length && c.subjects.length),
+      classes: role === 'admin' ? allClasses : allClasses.filter(c => !c.unassignedPool && c.students.length && c.subjects.length),
       teachers: Array.isArray(db.teachers) && db.teachers.length ? db.teachers : cloneDefaultTeachers(),
       teacherAttendance: Array.isArray(db.teacherAttendance) ? db.teacherAttendance : [],
       holidays: db.holidays,
@@ -541,7 +591,7 @@
       const subs = String(payload.subjects || '').split(',').map(s => s.trim()).filter(Boolean);
       const fullName = composeClassLabel(payload.classGroup, payload.batchName, payload.className);
       if (!fullName || !subs.length) return {ok: false, message: 'Enter Class Name and at least one Subject.'};
-      const prog = /crash/i.test(payload.batchName || fullName) ? 'Crash Course' : 'Regular';
+      const prog = resolveProgrammeForClass(fullName, payload.batchName);
       let ex = payload.originalName ? db.classes.find(c => c.name.toLowerCase() === payload.originalName.toLowerCase()) : null;
       if (!ex) ex = db.classes.find(c => c.name.toLowerCase() === fullName.toLowerCase());
       if (ex) {
@@ -574,6 +624,9 @@
       return r;
     }
     if (act === 'delete_class') {
+      if (payload.className === UNASSIGNED_CLASS_NAME) {
+        return {ok: false, message: 'The Unassigned Students holding pool cannot be deleted.'};
+      }
       db.classes = db.classes.filter(c => c.name !== payload.className);
       db.students = db.students.filter(s => s.className !== payload.className);
       db.records = db.records.filter(rc => rc.className !== payload.className);
@@ -583,13 +636,29 @@
     }
     if (act === 'add_students') {
       let added = 0;
+      const gradeLabel = String(payload.gradeLabel || '').trim();
+      const optedSubjects = String(payload.optedSubjects || '').trim();
+      const stuTeachers = sanitizeDemoStudentTeachers(payload.studentTeachers, db.teachers);
+      const cObj = db.classes.find(c => c.name === payload.className);
+      const chosenSubs = (cObj && isDailyOnlyBatch(cObj)) ? cObj.subjects.slice() : (payload.subjects || []);
       (payload.names || []).map(cleanStudentName).filter(Boolean).forEach(n => {
         const ex = db.students.find(s => s.className === payload.className && s.name.toLowerCase() === n.toLowerCase());
         if (ex) {
-          ex.subjects = payload.subjects;
+          ex.subjects = chosenSubs;
+          if (gradeLabel) ex.gradeLabel = gradeLabel;
+          if (optedSubjects) ex.optedSubjects = optedSubjects;
+          if (stuTeachers.length) ex.studentTeachers = stuTeachers;
         } else {
           db.nextSeq = (db.nextSeq || 0) + 1;
-          db.students.push({id: 'S' + String(db.nextSeq).padStart(4, '0'), name: n, className: payload.className, subjects: payload.subjects});
+          db.students.push({
+            id: 'S' + String(db.nextSeq).padStart(4, '0'),
+            name: n,
+            className: payload.className,
+            subjects: chosenSubs,
+            gradeLabel: gradeLabel,
+            optedSubjects: optedSubjects,
+            studentTeachers: stuTeachers
+          });
           added++;
         }
       });
@@ -603,13 +672,19 @@
       if (!st) return {ok: false, message: 'Student not found.'};
       const nm = cleanStudentName(payload.name);
       if (!nm) return {ok: false, message: 'Enter student name.'};
-      if (!payload.subjects || !payload.subjects.length) return {ok: false, message: 'Select at least one subject.'};
+      const nextCls = payload.className || st.className;
+      const cObj = db.classes.find(c => c.name === nextCls);
+      const nextSubs = (cObj && isDailyOnlyBatch(cObj)) ? cObj.subjects.slice() : (payload.subjects || []);
+      if (!nextSubs.length) return {ok: false, message: 'Select at least one subject.'};
       st.name = nm;
-      st.className = payload.className || st.className;
-      st.subjects = payload.subjects;
+      st.className = nextCls;
+      st.subjects = nextSubs;
+      if (payload.gradeLabel !== undefined) st.gradeLabel = String(payload.gradeLabel || '').trim();
+      if (payload.optedSubjects !== undefined) st.optedSubjects = String(payload.optedSubjects || '').trim();
+      if (payload.studentTeachers !== undefined) st.studentTeachers = sanitizeDemoStudentTeachers(payload.studentTeachers, db.teachers);
       saveDemoDb(db);
       const r = buildDemoState(db, 'admin');
-      r.notice = 'Updated student: ' + nm + '.';
+      r.notice = 'Saved assignment for ' + nm + ' (' + nextCls + ').';
       return r;
     }
     if (act === 'remove_student') {
@@ -1161,6 +1236,7 @@
 
   function activeClassesForTeaching() {
     return (portalData && portalData.classes || []).filter(c =>
+      !isUnassignedPoolBatch(c) &&
       c.students && c.students.length > 0 &&
       c.students.some(s => s.subjects && s.subjects.length > 0)
     ).map(c => ({
@@ -1171,7 +1247,7 @@
 
   function classesForTeacherPortal() {
     if (portalData && portalData.activeTeacher) {
-      return (portalData.classes || []).filter(c => (c.subjects || []).length > 0);
+      return (portalData.classes || []).filter(c => !isUnassignedPoolBatch(c) && (c.subjects || []).length > 0);
     }
     return activeClassesForTeaching();
   }
@@ -1204,7 +1280,7 @@
   function renderAdminView() {
     if (!portalData) return;
     if ($('admBackendUpgradeNotice')) {
-      $('admBackendUpgradeNotice').hidden = demoMode || (Number(portalData.apiVersion) >= 4);
+      $('admBackendUpgradeNotice').hidden = demoMode || (Number(portalData.apiVersion) >= 5);
     }
     document.querySelectorAll('#attAdminTabs [data-admin-tab]').forEach(b => {
       b.classList.toggle('is-active', b.dataset.adminTab === admTab);
@@ -1280,7 +1356,116 @@
     return res;
   }
 
-  // Admin Tab 1: Students & Batches
+  // Admin Tab 1: Students & Batches (with Per-Student Batch, Subject & Teacher Assignment)
+  function buildStudentTeachersPicker(containerEl, selectedList) {
+    if (!containerEl) return;
+    containerEl.replaceChildren();
+    const selArr = Array.isArray(selectedList) ? selectedList : [];
+    const teachers = getTeachers();
+    if (!teachers.length) {
+      containerEl.append(el('div', 'att-help-line', 'Add teachers in "2. Teachers & Codes" first.'));
+      return;
+    }
+    teachers.forEach(t => {
+      const hit = selArr.find(x => x.teacherId === t.id) || null;
+      const item = el('div', 'att-stu-tchr-item' + (hit ? ' is-checked' : ''));
+      item.dataset.teacherId = t.id;
+      item.dataset.teacherName = t.name;
+
+      const top = el('label', 'att-stu-tchr-top');
+      const cb = document.createElement('input');
+      cb.type = 'checkbox';
+      cb.checked = Boolean(hit);
+      const tDom = makeTeacherDom(t);
+      top.append(cb, tDom);
+
+      const subInp = document.createElement('input');
+      subInp.type = 'text';
+      subInp.className = 'att-stu-tchr-sub';
+      subInp.maxLength = 140;
+      subInp.placeholder = t.subjectsText
+        ? ('Subject(s) taught (e.g. ' + t.subjectsText + ')')
+        : 'Subject(s) taught to this student';
+      subInp.value = hit ? (hit.subjects || '') : '';
+
+      cb.addEventListener('change', () => {
+        item.classList.toggle('is-checked', cb.checked);
+        if (cb.checked && !subInp.value.trim() && t.subjectsText) {
+          subInp.value = t.subjectsText;
+        }
+      });
+      subInp.addEventListener('input', () => {
+        if (subInp.value.trim() && !cb.checked) {
+          cb.checked = true;
+          item.classList.add('is-checked');
+        }
+      });
+
+      item.append(top, subInp);
+      containerEl.append(item);
+    });
+  }
+
+  function readStudentTeachersPicker(containerEl) {
+    if (!containerEl) return [];
+    const out = [];
+    containerEl.querySelectorAll('.att-stu-tchr-item').forEach(item => {
+      const cb = item.querySelector('input[type="checkbox"]');
+      const subInp = item.querySelector('.att-stu-tchr-sub');
+      if (cb && cb.checked) {
+        out.push({
+          teacherId: item.dataset.teacherId,
+          teacherName: item.dataset.teacherName || '',
+          subjects: subInp ? subInp.value.trim() : ''
+        });
+      }
+    });
+    return out;
+  }
+
+  function buildStudentAssignedTeachersCell(stu, cls) {
+    const td = el('td', 'col-left');
+    const stuTchrs = stu && Array.isArray(stu.studentTeachers) ? stu.studentTeachers : [];
+    if (stuTchrs.length > 0) {
+      stuTchrs.forEach((st, i) => {
+        if (i > 0) td.append(document.createTextNode(' · '));
+        const tObj = getTeachers().find(x => x.id === st.teacherId);
+        const nm = (tObj && tObj.name) || st.teacherName || 'Teacher';
+        const b = el('strong', '', nm);
+        b.style.fontWeight = '700';
+        td.append(b);
+        if (st.subjects) {
+          const sp = el('span', '', ' (' + st.subjects + ')');
+          sp.style.color = '#5f6775';
+          sp.style.fontSize = '12px';
+          td.append(sp);
+        }
+      });
+      return td;
+    }
+    if (isStudentPendingAssignment(stu, cls)) {
+      td.append(el('span', 'att-pending-pill', 'Pending Assignment'));
+      return td;
+    }
+    const seenNames = [];
+    (stu.subjects || []).forEach(sub => {
+      teachersForClassSubject(cls, sub).forEach(m => {
+        if (m.teacher && seenNames.indexOf(m.teacher.name) === -1) {
+          seenNames.push(m.teacher.name);
+        }
+      });
+    });
+    if (seenNames.length) {
+      const sp = el('span', '', seenNames.join(', '));
+      sp.style.fontSize = '12px';
+      sp.style.color = '#4a5160';
+      td.append(sp);
+    } else {
+      td.append(el('span', 'badge-na', '—'));
+    }
+    return td;
+  }
+
   function filteredAdminClasses() {
     const all = portalData.classes || [];
     if (admProgFilter === 'ALL') return all;
@@ -1290,7 +1475,16 @@
   function renderAdminStudents() {
     const allClasses = portalData.classes || [];
     const totalStudents = allClasses.reduce((sum, c) => sum + ((c.students || []).length), 0);
-    $('admTotalSummary').textContent = allClasses.length + ' Classes / Batches configured · ' + totalStudents + (totalStudents === 1 ? ' Student enrolled' : ' Students enrolled across all batches');
+    const pendingStudents = allClasses.reduce((sum, c) =>
+      sum + (c.students || []).filter(s => isStudentPendingAssignment(s, c)).length, 0);
+
+    $('admTotalSummary').textContent = allClasses.length + ' Classes / Batches configured · ' +
+      totalStudents + (totalStudents === 1 ? ' Student enrolled' : ' Students enrolled') +
+      (pendingStudents ? (' · ' + pendingStudents + ' pending teacher/batch assignment') : '');
+
+    if ($('admUnassignedScopeBtn')) {
+      $('admUnassignedScopeBtn').textContent = 'Pending Assignment (' + pendingStudents + ')';
+    }
 
     const visibleClasses = filteredAdminClasses();
     const pills = $('admClassPills');
@@ -1306,6 +1500,7 @@
       b.type = 'button';
       b.addEventListener('click', () => {
         admClass = c.name;
+        if (admRosterScope === 'unassigned') admRosterScope = 'batch';
         editingStudentId = '';
         $('admClassForm').hidden = true;
         renderAdminStudents();
@@ -1336,9 +1531,17 @@
 
     $('admAddStuHeading').textContent = 'Add Student Names to ' + cObj.name;
     const dailyOnly = isDailyOnlyBatch(cObj);
+    const unassignedPool = isUnassignedPoolBatch(cObj);
     if ($('admStuSubjectsField')) $('admStuSubjectsField').hidden = dailyOnly;
     if ($('admStuDailyNote')) $('admStuDailyNote').hidden = !dailyOnly;
     if ($('admCheckAllSubsBtn')) $('admCheckAllSubsBtn').hidden = dailyOnly;
+    if ($('admStuIndividualMeta')) $('admStuIndividualMeta').hidden = !dailyOnly;
+    if ($('admAddStuTeacherField')) {
+      $('admAddStuTeacherField').hidden = !(dailyOnly && !unassignedPool);
+      if (dailyOnly && !unassignedPool && $('admAddStuTeacherRows')) {
+        buildStudentTeachersPicker($('admAddStuTeacherRows'), []);
+      }
+    }
 
     const checks = $('admStuSubjectChecks');
     checks.replaceChildren();
@@ -1357,13 +1560,19 @@
 
   function renderAdminBatchRoster(cObj) {
     const allClasses = portalData.classes || [];
-    const showAll = admRosterScope === 'all' || !cObj;
+    const effectiveScope = (!cObj && admRosterScope === 'batch') ? 'all' : admRosterScope;
     document.querySelectorAll('#admRosterScopeBar [data-roster-scope]').forEach(b => {
-      b.classList.toggle('is-active', b.dataset.rosterScope === (showAll ? 'all' : 'batch'));
+      b.classList.toggle('is-active', b.dataset.rosterScope === effectiveScope);
     });
 
     const rawEntries = [];
-    if (showAll) {
+    if (effectiveScope === 'unassigned') {
+      allClasses.forEach(c => {
+        (c.students || []).forEach(s => {
+          if (isStudentPendingAssignment(s, c)) rawEntries.push({stu: s, cls: c});
+        });
+      });
+    } else if (effectiveScope === 'all') {
       allClasses.forEach(c => {
         (c.students || []).forEach(s => rawEntries.push({stu: s, cls: c}));
       });
@@ -1374,18 +1583,23 @@
     const entries = rawEntries.filter(({stu, cls}) =>
       !admRosterQuery ||
       stu.name.toLowerCase().indexOf(admRosterQuery) !== -1 ||
-      cls.name.toLowerCase().indexOf(admRosterQuery) !== -1
+      cls.name.toLowerCase().indexOf(admRosterQuery) !== -1 ||
+      String(stu.gradeLabel || '').toLowerCase().indexOf(admRosterQuery) !== -1
     );
 
-    const scopeLabel = showAll ? 'All Classes & Batches' : cObj.name;
+    const scopeLabel = effectiveScope === 'unassigned'
+      ? 'Pending Batch / Teacher Assignment'
+      : (effectiveScope === 'all' ? 'All Classes & Batches' : cObj.name);
     $('admRosterHeading').textContent = 'Student List — ' + scopeLabel + ' (' + rawEntries.length + (rawEntries.length === 1 ? ' Student)' : ' Students)');
 
     const box = $('admRosterList');
     box.replaceChildren();
     if (!rawEntries.length) {
-      box.append(el('div', 'att-empty', showAll
-        ? 'No students enrolled in any batch yet. Select a Class & Batch above, write or paste student names, and click "+ Add Student(s) to Batch".'
-        : 'No students listed in ' + cObj.name + ' yet. Write or paste student names in the box above and click "+ Add Student(s) to Batch".'));
+      box.append(el('div', 'att-empty', effectiveScope === 'unassigned'
+        ? 'All students currently have a batch and teacher assignment.'
+        : (effectiveScope === 'all'
+          ? 'No students enrolled in any batch yet. Select a Class & Batch above, write or paste student names, and click "+ Add Student(s) to Batch".'
+          : 'No students listed in ' + cObj.name + ' yet. Write or paste student names in the box above and click "+ Add Student(s) to Batch".')));
       return;
     }
     if (!entries.length) {
@@ -1402,7 +1616,8 @@
       el('th', 'col-name', 'Student Name'),
       el('th', 'col-left', 'Class'),
       el('th', 'col-left', 'Batch'),
-      el('th', 'col-left', (!showAll && cObj && isDailyOnlyBatch(cObj)) ? 'Attendance Mode' : 'Enrolled Subjects'),
+      el('th', 'col-left', (effectiveScope === 'batch' && cObj && isDailyOnlyBatch(cObj)) ? 'Mode / Opted Subjects' : 'Subjects / Mode'),
+      el('th', 'col-left', 'Assigned Teacher(s)'),
       el('th', '', 'Actions')
     );
     thead.append(hr);
@@ -1412,20 +1627,44 @@
       const parsed = splitClassBatch(cls.name);
       const classLabel = cls.classGroup || parsed.classGroup || cls.name;
       const batchLabel = (cls.batchName !== undefined ? cls.batchName : parsed.batchName) || '—';
+      const pending = isStudentPendingAssignment(stu, cls);
 
       const tr = el('tr');
+      const nameTd = el('td', 'col-name');
+      nameTd.append(document.createTextNode(stu.name));
+      if (stu.gradeLabel) {
+        nameTd.append(el('span', 'att-grade-tag', stu.gradeLabel));
+      }
+
+      const subTd = el('td', 'col-left');
+      subTd.append(document.createTextNode(formatStudentSubjectsLabel(stu, cls)));
+      if (isDailyOnlyBatch(cls) && stu.optedSubjects) {
+        const optLine = el('div', '', 'Opted: ' + stu.optedSubjects);
+        optLine.style.fontSize = '11.5px';
+        optLine.style.color = '#666d7a';
+        optLine.style.marginTop = '2px';
+        subTd.append(optLine);
+      }
+
       tr.append(
         el('td', 'col-idx', String(idx + 1).padStart(2, '0')),
-        el('td', 'col-name', stu.name),
+        nameTd,
         el('td', 'col-left', classLabel),
         el('td', 'col-left', batchLabel),
-        el('td', 'col-left', formatStudentSubjectsLabel(stu, cls))
+        subTd,
+        buildStudentAssignedTeachersCell(stu, cls)
       );
 
       const actTd = el('td');
       const actWrap = el('div', 'att-roster-actions');
-      const editBtn = el('button', 'att-sm-btn', editingStudentId === stu.id ? 'Close' : 'Edit');
+      const editLabel = editingStudentId === stu.id ? 'Close' : (pending ? 'Assign' : 'Assign / Edit');
+      const editBtn = el('button', pending && editingStudentId !== stu.id ? 'btn btn-primary att-compact-btn' : 'att-sm-btn', editLabel);
       editBtn.type = 'button';
+      if (pending && editingStudentId !== stu.id) {
+        editBtn.style.height = '30px';
+        editBtn.style.padding = '0 10px';
+        editBtn.style.fontSize = '12px';
+      }
       editBtn.addEventListener('click', () => {
         editingStudentId = editingStudentId === stu.id ? '' : stu.id;
         renderAdminBatchRoster(cObj);
@@ -1445,11 +1684,11 @@
       tr.append(actTd);
       tbody.append(tr);
 
-      // Inline Edit Panel Row
+      // Inline Edit / Assign Panel Row
       if (editingStudentId === stu.id) {
         const editTr = el('tr');
         const editTd = document.createElement('td');
-        editTd.colSpan = 6;
+        editTd.colSpan = 7;
         editTd.style.textAlign = 'left';
         editTd.style.background = '#f9fafc';
         editTd.append(buildStudentEditBox(stu, cls));
@@ -1466,7 +1705,7 @@
   function buildStudentEditBox(stu, currentClassObj) {
     const panel = el('div', 'att-stu-edit-box');
     const grid = el('div', 'att-controls-grid');
-    grid.style.gridTemplateColumns = '1.2fr 1.2fr';
+    grid.style.gridTemplateColumns = '1.1fr 1.3fr 1fr';
 
     const nameCtrl = el('div', 'att-control');
     const nameLbl = el('label', '', 'Student Name');
@@ -1476,32 +1715,70 @@
     nameCtrl.append(nameLbl, nameInp);
 
     const clsCtrl = el('div', 'att-control');
-    const clsLbl = el('label', '', 'Class & Batch');
+    const clsLbl = el('label', '', 'Assign to Class & Batch');
     const clsSel = document.createElement('select');
     (portalData.classes || []).forEach(c => {
       const opt = new Option(c.name, c.name, c.name === currentClassObj.name, c.name === currentClassObj.name);
       clsSel.append(opt);
     });
     clsCtrl.append(clsLbl, clsSel);
-    grid.append(nameCtrl, clsCtrl);
+
+    const gradeCtrl = el('div', 'att-control');
+    const gradeLbl = el('label', '', "Student's Class / Board (optional)");
+    const gradeInp = document.createElement('input');
+    gradeInp.type = 'text';
+    gradeInp.maxLength = 60;
+    gradeInp.placeholder = 'e.g. ICSE Class 10 / CBSE Class 9';
+    gradeInp.value = stu.gradeLabel || '';
+    gradeCtrl.append(gradeLbl, gradeInp);
+
+    grid.append(nameCtrl, clsCtrl, gradeCtrl);
+
+    const optedCtrl = el('div', 'att-control');
+    optedCtrl.style.marginTop = '10px';
+    optedCtrl.append(el('label', '', 'Opted Subjects (for reference — attendance stays Daily-Only for 1-to-1)'));
+    const optedInp = document.createElement('input');
+    optedInp.type = 'text';
+    optedInp.maxLength = 160;
+    optedInp.placeholder = 'e.g. Physics, Chemistry, Mathematics, Biology';
+    optedInp.value = stu.optedSubjects || '';
+    optedCtrl.append(optedInp);
 
     const subField = el('div', 'att-field');
     subField.style.marginTop = '10px';
     subField.style.marginBottom = '10px';
     subField.append(el('span', '', 'Enrolled Subjects:'));
     const subRow = el('div', 'att-check-row');
+    subField.append(subRow);
+
+    const tchrField = el('div', 'att-field');
+    tchrField.style.marginTop = '12px';
+    tchrField.style.marginBottom = '12px';
+    const tchrLabel = el('span', '', 'Assign Teacher(s) & Subject(s) for This Student:');
+    const tchrGrid = el('div', 'att-stu-tchr-grid');
+    tchrGrid.style.marginTop = '6px';
+    buildStudentTeachersPicker(tchrGrid, stu.studentTeachers || []);
+    tchrField.append(tchrLabel, tchrGrid);
 
     function populateEditSubjects(targetClassName, keepSelected) {
       subRow.replaceChildren();
       const targetObj = (portalData.classes || []).find(c => c.name === targetClassName) || currentClassObj;
       const avail = targetObj.allSubjects || targetObj.subjects || [];
-      subField.hidden = isDailyOnlyBatch(targetObj);
+      const dailyOnly = isDailyOnlyBatch(targetObj);
+      const unassignedPool = isUnassignedPoolBatch(targetObj);
+      subField.hidden = dailyOnly;
+      optedCtrl.hidden = !dailyOnly;
+      tchrLabel.textContent = dailyOnly
+        ? (unassignedPool
+          ? 'Assign Teacher(s) & Subject(s) (remember to also switch "Assign to Class & Batch" above out of Unassigned):'
+          : 'Assign 1-to-1 Teacher(s) & Their Subject(s) for This Student:')
+        : 'Optional Per-Student Teacher Override (leave unticked to use standard batch subject teachers):';
       avail.forEach(sub => {
         const chip = el('label', 'att-check-chip');
         const cb = document.createElement('input');
         cb.type = 'checkbox';
         cb.value = sub;
-        cb.checked = isDailyOnlyBatch(targetObj) ? true : (keepSelected ? keepSelected.indexOf(sub) !== -1 : true);
+        cb.checked = dailyOnly ? true : (keepSelected ? keepSelected.indexOf(sub) !== -1 : true);
         chip.append(cb, document.createTextNode(sub));
         subRow.append(chip);
       });
@@ -1511,7 +1788,6 @@
     clsSel.addEventListener('change', () => {
       populateEditSubjects(clsSel.value, null);
     });
-    subField.append(subRow);
 
     const btnRow = el('div', 'att-btn-group');
     btnRow.style.justifyContent = 'flex-end';
@@ -1521,16 +1797,26 @@
       editingStudentId = '';
       renderAdminBatchRoster(currentClassObj);
     });
-    const saveBtn = el('button', 'btn btn-primary att-compact-btn', 'Save Student Changes');
+    const saveBtn = el('button', 'btn btn-primary att-compact-btn', 'Save Assignment');
     saveBtn.type = 'button';
     saveBtn.addEventListener('click', async () => {
+      const targetObj = (portalData.classes || []).find(c => c.name === clsSel.value) || currentClassObj;
+      const chosenTeachers = readStudentTeachersPicker(tchrGrid);
+      if (isUnassignedPoolBatch(targetObj) && chosenTeachers.length > 0) {
+        showAlert($('attAdminAlert'), 'error', 'Please also change "Assign to Class & Batch" from "' + UNASSIGNED_CLASS_NAME + '" to the student\'s active course (e.g. "' + ONE_TO_ONE_CLASS_NAME + '" or a batch) so their assigned teacher(s) can see them.');
+        clsSel.focus();
+        return;
+      }
       const chosen = Array.from(subRow.querySelectorAll('input:checked')).map(i => i.value);
       const res = await runAdminMutation({
         action: 'update_student',
         studentId: stu.id,
         name: nameInp.value,
         className: clsSel.value,
-        subjects: chosen
+        subjects: chosen,
+        gradeLabel: gradeInp.value.trim(),
+        optedSubjects: optedInp.value.trim(),
+        studentTeachers: chosenTeachers
       });
       if (res && res.ok) {
         editingStudentId = '';
@@ -1539,7 +1825,7 @@
     });
 
     btnRow.append(cancelBtn, saveBtn);
-    panel.append(grid, subField, btnRow);
+    panel.append(grid, optedCtrl, subField, tchrField, btnRow);
     return panel;
   }
 
@@ -1606,9 +1892,10 @@
     $('admClassFormTitle').textContent = 'Add New Class / Batch';
     $('admClsOriginalName').value = '';
     $('admClsGroup').value = '';
-    $('admClsBatch').value = admProgFilter === 'Regular' ? 'Regular Batch' : 'Winter Crash Course';
+    const isOneToOneFilter = admProgFilter === 'One-to-One';
+    $('admClsBatch').value = isOneToOneFilter ? '1-to-1 Course' : (admProgFilter === 'Regular' ? 'Regular Batch' : 'Winter Crash Course');
     $('admClsSubjects').value = '';
-    syncClassDailyModeToggle(false);
+    syncClassDailyModeToggle(isOneToOneFilter);
     $('admDeleteClassBtn').hidden = true;
     form.hidden = false;
     $('admClsGroup').focus();
@@ -1625,7 +1912,7 @@
     $('admClsBatch').value = cObj.batchName !== undefined ? cObj.batchName : parsed.batchName;
     $('admClsSubjects').value = (cObj.allSubjects || cObj.subjects || []).join(', ');
     syncClassDailyModeToggle(dailyOnly);
-    $('admDeleteClassBtn').hidden = false;
+    $('admDeleteClassBtn').hidden = isUnassignedPoolBatch(cObj);
     $('admClassForm').hidden = false;
   });
 
@@ -1675,18 +1962,34 @@
       showAlert($('attAdminAlert'), 'error', 'Please enter at least one student name.');
       return;
     }
+    const cObj = (portalData && portalData.classes || []).find(c => c.name === admClass);
+    const dailyOnly = isDailyOnlyBatch(cObj);
+    const unassignedPool = isUnassignedPoolBatch(cObj);
     const subjects = Array.from(document.querySelectorAll('#admStuSubjectChecks input:checked')).map(i => i.value);
-    if (!subjects.length) {
+    if (!dailyOnly && !subjects.length) {
       showAlert($('attAdminAlert'), 'error', 'Please tick at least one subject for these students.');
       return;
     }
+    const gradeLabel = (dailyOnly && $('admStuGrade')) ? $('admStuGrade').value.trim() : '';
+    const optedSubjects = (dailyOnly && $('admStuOptedSubs')) ? $('admStuOptedSubs').value.trim() : '';
+    const studentTeachers = (dailyOnly && !unassignedPool && $('admAddStuTeacherRows'))
+      ? readStudentTeachersPicker($('admAddStuTeacherRows'))
+      : [];
     const res = await runAdminMutation({
       action: 'add_students',
       className: admClass,
       names: names,
-      subjects: subjects
+      subjects: subjects.length ? subjects : [DAILY_ATT_SUBJECT],
+      gradeLabel: gradeLabel,
+      optedSubjects: optedSubjects,
+      studentTeachers: studentTeachers
     });
-    if (res && res.ok) $('admStuNames').value = '';
+    if (res && res.ok) {
+      $('admStuNames').value = '';
+      if ($('admStuGrade')) $('admStuGrade').value = '';
+      if ($('admStuOptedSubs')) $('admStuOptedSubs').value = '';
+      if ($('admAddStuTeacherRows')) buildStudentTeachersPicker($('admAddStuTeacherRows'), []);
+    }
   });
 
   // Admin Tab 2: Teachers & Subject Allocation
@@ -1769,7 +2072,6 @@
 
   function summarizeTeacherAssignments(t) {
     const assigns = t.assignments || [];
-    if (!assigns.length) return '—';
     const byClass = new Map();
     assigns.forEach(a => {
       const key = String(a.classMatch || '').trim();
@@ -1782,7 +2084,22 @@
     byClass.forEach((subs, cls) => {
       parts.push(cls + ': ' + subs.join(', '));
     });
-    return parts.join(' · ');
+
+    // Also include 1-to-1 / individual student assignments dynamically
+    const stuParts = [];
+    ((portalData && portalData.classes) || []).forEach(c => {
+      if (isUnassignedPoolBatch(c)) return;
+      (c.students || []).forEach(s => {
+        const hit = (s.studentTeachers || []).find(st => st.teacherId === t.id);
+        if (hit) {
+          stuParts.push(s.name + (hit.subjects ? (' [' + hit.subjects + ']') : ''));
+        }
+      });
+    });
+    if (stuParts.length) {
+      parts.push('1-to-1: ' + stuParts.join(', '));
+    }
+    return parts.length ? parts.join(' · ') : '—';
   }
 
   function buildPersonalTeacherWhatsappMsg(t) {
@@ -1994,7 +2311,7 @@
         dtTd,
         el('td', 'col-left', row.teacherName || '—'),
         el('td', 'col-left', row.className || '—'),
-        el('td', 'col-left', isDailyOnlySubjectName(row.subject) ? 'Daily Attendance' : (row.subject || '—')),
+        el('td', 'col-left', formatTeacherLogSubject(row)),
         presTd,
         el('td', 'col-left', row.topic || '—'),
         actTd
@@ -2457,7 +2774,7 @@
     $('tTabMyLog').hidden = tTab !== 'mylog';
 
     const classes = tTab === 'students' && !me
-      ? (portalData.classes || []).filter(c => (c.allSubjects || c.subjects || []).length > 0)
+      ? (portalData.classes || []).filter(c => !isUnassignedPoolBatch(c) && (c.allSubjects || c.subjects || []).length > 0)
       : classesForTeacherPortal();
 
     if (classes.length) {
@@ -2524,9 +2841,17 @@
 
     showAlert($('attMarkHolidayNotice'), '', '');
     $('attMarkRollWrap').hidden = false;
-    tHasSavedRecord = Boolean(rec);
+    const me = portalData.activeTeacher || null;
+    const myTeacherLog = me
+      ? ((portalData.teacherAttendance || []).find(ta =>
+          ta.date === tDate && ta.className === tClass && ta.subject === tSubject && ta.teacherId === me.id
+        ) || null)
+      : null;
+    tHasSavedRecord = me ? Boolean(myTeacherLog) : Boolean(rec);
     tAbsentSet = new Set(rec ? rec.absentIds : []);
-    $('attMarkNote').value = rec && rec.topic !== undefined ? rec.topic : parsedNote.topic;
+    $('attMarkNote').value = me
+      ? (myTeacherLog ? (myTeacherLog.topic || '') : '')
+      : (rec && rec.topic !== undefined ? rec.topic : parsedNote.topic);
     renderTeacherTapList(cObj);
   }
 
@@ -2557,7 +2882,10 @@
       btn.type = 'button';
       btn.setAttribute('aria-pressed', String(isAbs));
       const left = el('div', 'att-tap-left');
-      left.append(el('span', 'att-tap-num', String(idx + 1).padStart(2, '0')), el('span', 'att-tap-name', stu.name));
+      const nameSpan = el('span', 'att-tap-name', stu.name);
+      const ctxTag = studentContextTagText(stu);
+      if (ctxTag) nameSpan.append(el('span', 'att-grade-tag', ctxTag));
+      left.append(el('span', 'att-tap-num', String(idx + 1).padStart(2, '0')), nameSpan);
       btn.append(left, el('span', 'att-tap-state', isAbs ? 'ABSENT' : 'PRESENT'));
       btn.addEventListener('click', () => {
         if (tAbsentSet.has(stu.id)) tAbsentSet.delete(stu.id);
@@ -2686,8 +3014,11 @@
 
   function renderTeacherMarksRoster(cObj, subject) {
     const existingBar = $('tExistingTestsBar');
+    const dailyOnly = isDailyOnlyBatch(cObj);
+    const me = portalData.activeTeacher || null;
     const seenTests = [];
     (portalData.marks || []).forEach(m => {
+      if (dailyOnly && me && m.teacherId && m.teacherId !== me.id) return;
       if (m.className === cObj.name && m.subject === subject && !seenTests.some(t => t.testName.toLowerCase() === m.testName.toLowerCase())) {
         seenTests.push({testName: m.testName, maxMarks: m.maxMarks || '', date: m.date || ''});
       }
@@ -2745,7 +3076,13 @@
 
     enrolled.forEach((stu, idx) => {
       const existing = testKey
-        ? (portalData.marks || []).find(m => m.className === cObj.name && m.subject === subject && m.testName.toLowerCase() === testKey && m.studentId === stu.id)
+        ? (portalData.marks || []).find(m =>
+            m.className === cObj.name &&
+            m.subject === subject &&
+            m.testName.toLowerCase() === testKey &&
+            m.studentId === stu.id &&
+            !(dailyOnly && me && m.teacherId && m.teacherId !== me.id)
+          )
         : null;
 
       const row = el('div', 'att-tmk-row');
@@ -2755,6 +3092,8 @@
       const numSpan = el('span', 'att-tap-num', String(idx + 1).padStart(2, '0'));
       const nmStrong = el('strong', '', stu.name);
       nmStrong.style.fontSize = '14px';
+      const ctxTag = studentContextTagText(stu);
+      if (ctxTag) nmStrong.append(el('span', 'att-grade-tag', ctxTag));
 
       const scoreWrap = el('div', 'att-tmk-score-wrap');
       const scInp = document.createElement('input');
@@ -2858,7 +3197,9 @@
     let testName = $('tMkTest').value.trim();
     if (!testName) {
       const dp = shortDateParts(dateVal);
-      testName = 'Test (' + dp.dayMonth + ')';
+      const me = portalData.activeTeacher || null;
+      const subPrefix = (isDailyOnlySubjectName(tSubject) && me && me.subjectsText) ? (me.subjectsText + ' · ') : '';
+      testName = subPrefix + 'Test (' + dp.dayMonth + ')';
       $('tMkTest').value = testName;
     }
 
@@ -3006,10 +3347,18 @@
       });
       actTd.append(remBtn);
 
+      const nameTd = el('td', 'col-name');
+      nameTd.append(document.createTextNode(stu.name));
+      const ctxTag = studentContextTagText(stu);
+      if (ctxTag) nameTd.append(el('span', 'att-grade-tag', ctxTag));
+      const modeText = dailyOnly
+        ? (stu.myAssignedSubjects ? ('Daily Attendance · ' + stu.myAssignedSubjects) : 'Daily Attendance (1-to-1)')
+        : tSubject;
+
       tr.append(
         el('td', 'col-idx', String(idx + 1).padStart(2, '0')),
-        el('td', 'col-name', stu.name),
-        el('td', 'col-left', dailyOnly ? 'Daily Attendance (One-to-One)' : tSubject),
+        nameTd,
+        el('td', 'col-left', modeText),
         actTd
       );
       tbody.append(tr);
@@ -3022,7 +3371,7 @@
   $('tStuClass').addEventListener('change', e => {
     tClass = e.target.value;
     const me = portalData && portalData.activeTeacher;
-    const list = !me ? (portalData.classes || []) : classesForTeacherPortal();
+    const list = !me ? (portalData.classes || []).filter(c => !isUnassignedPoolBatch(c)) : classesForTeacherPortal();
     const cls = list.find(c => c.name === tClass);
     const subs = cls ? ((me ? cls.subjects : (cls.allSubjects || cls.subjects)) || []) : [];
     tSubject = subs[0] || '';
@@ -3126,7 +3475,7 @@
         el('td', 'col-idx', String(idx + 1).padStart(2, '0')),
         dtTd,
         el('td', 'col-left', l.className || '—'),
-        el('td', 'col-left', isDailyOnlySubjectName(l.subject) ? 'Daily Attendance' : (l.subject || '—')),
+        el('td', 'col-left', formatTeacherLogSubject(l)),
         stTd,
         el('td', 'col-left', l.topic || '—')
       );
@@ -3337,12 +3686,13 @@
     const headCard = el('div', 'att-card');
     const topRow = el('div', 'att-profile-top');
     const infoLeft = el('div');
+    const profileSubtitle = dailyOnly
+      ? [cObj.name, stu.gradeLabel || '', 'Daily Attendance (1-to-1)', stu.optedSubjects ? ('Opted: ' + stu.optedSubjects) : ''].filter(Boolean).join(' · ')
+      : [cObj.name, stu.gradeLabel || '', 'Enrolled in: ' + stuSubjects.join(', ')].filter(Boolean).join(' · ');
     infoLeft.append(
       el('span', 'eyebrow', 'INDIVIDUAL STUDENT RECORD'),
       el('h2', 'att-profile-name', stu.name),
-      el('div', 'att-profile-sub', dailyOnly
-        ? (cObj.name + ' · Daily Attendance (One-to-One)')
-        : (cObj.name + ' · Enrolled in: ' + stuSubjects.join(', ')))
+      el('div', 'att-profile-sub', profileSubtitle)
     );
     const rightBtns = el('div', 'att-btn-group');
     const backBtn = el('button', 'att-sm-btn', '← Back to Full Batch');
@@ -3356,6 +3706,21 @@
     printBtn.addEventListener('click', () => window.print());
     rightBtns.append(backBtn, printBtn);
     topRow.append(infoLeft, rightBtns);
+
+    let stuFacultyBar = null;
+    if (Array.isArray(stu.studentTeachers) && stu.studentTeachers.length > 0) {
+      stuFacultyBar = el('div', 'att-faculty-strip');
+      stuFacultyBar.style.marginTop = '12px';
+      stuFacultyBar.style.marginBottom = '4px';
+      stuFacultyBar.append(el('span', 'att-faculty-strip-label', 'Assigned Faculty:'));
+      stu.studentTeachers.forEach(st => {
+        const tObj = getTeachers().find(x => x.id === st.teacherId) || {name: st.teacherName || 'Teacher', qualification: ''};
+        const chip = el('span', 'att-faculty-chip');
+        if (st.subjects) chip.append(el('b', '', st.subjects + ':'));
+        chip.append(makeTeacherDom(tObj));
+        stuFacultyBar.append(chip);
+      });
+    }
 
     const statGrid = el('div', 'att-stat-grid');
     const s1 = el('div', 'att-stat-box' + (overallPct !== null && overallPct >= 75 ? ' is-good' : ''));
@@ -3391,7 +3756,8 @@
       el('small', '', stuMarks.length ? (stuMarks.length + (stuMarks.length === 1 ? ' test posted' : ' tests posted')) : 'No test marks posted yet')
     );
     statGrid.append(s1, s2, s3, s4);
-    headCard.append(topRow, statGrid);
+    if (stuFacultyBar) headCard.append(topRow, stuFacultyBar, statGrid);
+    else headCard.append(topRow, statGrid);
     container.append(headCard);
 
     if (pTab === 'marks') {
