@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#ef1c24">
   <link rel="icon" type="image/png" href="../assets/favicon.png">
   <link rel="stylesheet" href="../styles.css">
-  <link rel="stylesheet" href="attendance.css?v=5">
+  <link rel="stylesheet" href="attendance.css?v=6">
 </head>
 <body data-page="attendance">
 <header class="site-header att-header">
@@ -145,16 +145,20 @@
           <form id="admClassForm" class="att-subpanel" hidden>
             <h3 class="att-subpanel-title" id="admClassFormTitle">Add New Class / Batch</h3>
             <input type="hidden" id="admClsOriginalName" value="">
-            <div class="att-controls-grid att-batch-form-grid">
+            <label class="att-check-chip" style="margin-bottom:12px;width:max-content;max-width:100%">
+              <input type="checkbox" id="admClsDailyOnly">
+              <span>One-to-One / Daily Attendance Only (no subject-wise attendance split)</span>
+            </label>
+            <div class="att-controls-grid att-batch-form-grid" id="admClsFieldsGrid">
               <div class="att-control">
-                <label for="admClsGroup">Class Name</label>
-                <input type="text" id="admClsGroup" required maxlength="60" placeholder="e.g. CBSE Class 10">
+                <label for="admClsGroup">Class / Group Name</label>
+                <input type="text" id="admClsGroup" required maxlength="60" placeholder="e.g. CBSE Class 10 or One-to-One Tuition">
               </div>
               <div class="att-control">
                 <label for="admClsBatch">Batch Name</label>
                 <input type="text" id="admClsBatch" maxlength="60" placeholder="e.g. Winter Crash Course / Batch A / Regular Batch">
               </div>
-              <div class="att-control">
+              <div class="att-control" id="admClsSubjectsWrap">
                 <label for="admClsSubjects">Subjects (comma-separated)</label>
                 <input type="text" id="admClsSubjects" required maxlength="240" placeholder="Mathematics, Science, Social Science (SST), English">
               </div>
@@ -182,9 +186,12 @@
               <label for="admAddClassSelect">Class &amp; Batch for These Students</label>
               <select id="admAddClassSelect"></select>
             </div>
-            <div class="att-field" style="margin-bottom:10px">
+            <div class="att-field" id="admStuSubjectsField" style="margin-bottom:10px">
               <span>Enrolled Subjects for These Students (untick any subject a student does not take):</span>
               <div class="att-check-row" id="admStuSubjectChecks" style="margin-top:6px"></div>
+            </div>
+            <div class="att-daily-mode-note" id="admStuDailyNote" hidden>
+              <b>Daily Attendance Mode (One-to-One):</b> Attendance for these students is recorded once per day without splitting by subjects.
             </div>
             <label class="att-field">
               <span>Write Student Name(s) — type one name, or paste an entire batch list (one student per line):</span>
@@ -392,7 +399,7 @@
       <div id="attTeacherAlert" hidden></div>
 
       <div class="att-card">
-        <div class="att-controls-grid is-four">
+        <div class="att-controls-grid is-four" id="attTeacherControlsGrid">
           <div class="att-control">
             <label for="attMarkDate">Date</label>
             <input type="date" id="attMarkDate">
@@ -401,11 +408,11 @@
             <label for="attMarkClass">Class / Batch</label>
             <select id="attMarkClass"></select>
           </div>
-          <div class="att-control">
+          <div class="att-control" id="attMarkSubjectWrap">
             <label for="attMarkSubject">Subject</label>
             <select id="attMarkSubject"></select>
           </div>
-          <div class="att-control">
+          <div class="att-control" id="attMarkTeacherWrap">
             <label for="attMarkTeacher">Teacher</label>
             <select id="attMarkTeacher"></select>
           </div>
@@ -474,7 +481,7 @@
 
       <!-- B. Batch-Wide Clean Subject & Date Table View -->
       <div class="att-card" id="attTableCard">
-        <div class="att-subject-bar">
+        <div class="att-subject-bar" id="attSubjectBar">
           <span class="att-subject-bar-label" id="attSubjectBarLabel">Subject:</span>
           <div class="att-pill-row" id="attSubjectPills" role="tablist" aria-label="Select subject"></div>
         </div>
@@ -503,7 +510,7 @@
   </div>
 </footer>
 
-<script src="attendance-config.js?v=5"></script>
-<script src="attendance.js?v=5"></script>
+<script src="attendance-config.js?v=6"></script>
+<script src="attendance.js?v=6"></script>
 </body>
 </html>

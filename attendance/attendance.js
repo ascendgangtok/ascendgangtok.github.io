@@ -17,7 +17,7 @@
   const STORAGE_TEACHER_PIN = 'ascend_att_teacher_pin';
   const STORAGE_ADMIN_PIN = 'ascend_att_admin_pin';
   const STORAGE_LAST_SEL = 'ascend_att_last_selection';
-  const STORAGE_DEMO_DB = 'ascend_att_local_preview_db_v3';
+  const STORAGE_DEMO_DB = 'ascend_att_local_preview_db_v4';
   const STORAGE_TEACHERS_LOCAL = 'ascend_att_teachers_local_v1';
   const TIMEOUT_MS = 25000;
 
@@ -198,10 +198,8 @@
       subjectsText: 'Mathematics',
       assignments: [
         {classMatch: 'CBSE Class 10', subject: 'Mathematics'},
-        {classMatch: 'CBSE Class 9', subject: 'Mathematics'},
-        {classMatch: 'CBSE Class 9', subject: 'Science'},
-        {classMatch: 'ICSE Class 8', subject: 'Mathematics'},
-        {classMatch: 'ICSE Class 8', subject: 'Science'}
+        {classMatch: 'CBSE Class 8 · Regular Batch', subject: 'Mathematics'},
+        {classMatch: 'CBSE Class 9 · Regular Batch', subject: 'Mathematics'}
       ]
     },
     {
@@ -249,10 +247,29 @@
       subjectsText: 'Social Science (SST)',
       assignments: [
         {classMatch: 'CBSE Class 10', subject: 'Social Science (SST)'},
-        {classMatch: 'CBSE Class 9', subject: 'Social Science (SST)'}
+        {classMatch: 'CBSE Class 9 · Regular Batch', subject: 'Social Science'}
       ]
     }
   ];
+
+  const DAILY_ATT_SUBJECT = 'Daily Attendance';
+
+  function isDailyOnlySubjectName(sub) {
+    return /^daily(\s+attendance)?$/i.test(String(sub || '').trim());
+  }
+
+  function isDailyOnlyBatch(cObj) {
+    if (!cObj) return false;
+    const subs = cObj.allSubjects && cObj.allSubjects.length ? cObj.allSubjects : (cObj.subjects || []);
+    return subs.length === 1 && isDailyOnlySubjectName(subs[0]);
+  }
+
+  function formatStudentSubjectsLabel(stu, cls) {
+    if (isDailyOnlyBatch(cls)) return 'Daily Attendance (One-to-One)';
+    const subs = stu && Array.isArray(stu.subjects) ? stu.subjects : [];
+    if (subs.length === 1 && isDailyOnlySubjectName(subs[0])) return 'Daily Attendance (One-to-One)';
+    return subs.join(', ');
+  }
 
   function cloneDefaultTeachers() {
     return JSON.parse(JSON.stringify(DEFAULT_TEACHERS));
@@ -326,7 +343,7 @@
   function renderFacultyStrip(box, cObj, onlySubject, withManageLink) {
     if (!box) return;
     box.replaceChildren();
-    if (!cObj) { box.hidden = true; return; }
+    if (!cObj || isDailyOnlyBatch(cObj)) { box.hidden = true; return; }
     const subjects = onlySubject && onlySubject !== '__ALL__'
       ? [onlySubject]
       : (cObj.subjects && cObj.subjects.length ? cObj.subjects : (cObj.allSubjects || []));
@@ -377,9 +394,8 @@
         {name: 'CBSE Class 10 · Winter Crash Course', classGroup: 'CBSE Class 10', batchName: 'Winter Crash Course', subjects: ['Mathematics', 'Science', 'Social Science (SST)', 'English', 'Nepali', 'Hindi'], programme: 'Crash Course', startDate: '', endDate: ''},
         {name: 'CBSE Class 12 Science · Winter Crash Course', classGroup: 'CBSE Class 12 Science', batchName: 'Winter Crash Course', subjects: ['Physics', 'Chemistry', 'Mathematics', 'Biology'], programme: 'Crash Course', startDate: '', endDate: ''},
         {name: 'CBSE Class 12 Humanities · Winter Crash Course', classGroup: 'CBSE Class 12 Humanities', batchName: 'Winter Crash Course', subjects: ['History', 'Geography', 'Political Science', 'Economics', 'Sociology'], programme: 'Crash Course', startDate: '', endDate: ''},
+        {name: 'One-to-One Tuition · Winter Crash Course', classGroup: 'One-to-One Tuition', batchName: 'Winter Crash Course', subjects: ['Daily Attendance'], programme: 'Crash Course', startDate: '', endDate: ''},
         {name: 'ICSE Class 10 · Winter Crash Course', classGroup: 'ICSE Class 10', batchName: 'Winter Crash Course', subjects: ['Mathematics', 'Physics', 'Chemistry', 'Biology', 'Computer', 'Geography', 'History', 'Hindi'], programme: 'Crash Course', startDate: '', endDate: ''},
-        {name: 'CBSE Class 9 · Winter Crash Course', classGroup: 'CBSE Class 9', batchName: 'Winter Crash Course', subjects: ['Mathematics', 'Science', 'Social Science (SST)', 'English'], programme: 'Crash Course', startDate: '', endDate: ''},
-        {name: 'ICSE Class 8 · Winter Crash Course', classGroup: 'ICSE Class 8', batchName: 'Winter Crash Course', subjects: ['Mathematics', 'Science'], programme: 'Crash Course', startDate: '', endDate: ''},
         {name: 'NEET · Winter Crash Course', classGroup: 'NEET', batchName: 'Winter Crash Course', subjects: ['Physics', 'Chemistry', 'Biology'], programme: 'Crash Course', startDate: '', endDate: ''},
         {name: 'CBSE Class 8 · Regular Batch', classGroup: 'CBSE Class 8', batchName: 'Regular Batch', subjects: ['Mathematics', 'Science', 'Social Science', 'English'], programme: 'Regular', startDate: '', endDate: ''},
         {name: 'CBSE Class 9 · Regular Batch', classGroup: 'CBSE Class 9', batchName: 'Regular Batch', subjects: ['Mathematics', 'Science', 'Social Science', 'English'], programme: 'Regular', startDate: '', endDate: ''},
@@ -1170,6 +1186,11 @@
     }
 
     $('admAddStuHeading').textContent = 'Add Student Names to ' + cObj.name;
+    const dailyOnly = isDailyOnlyBatch(cObj);
+    if ($('admStuSubjectsField')) $('admStuSubjectsField').hidden = dailyOnly;
+    if ($('admStuDailyNote')) $('admStuDailyNote').hidden = !dailyOnly;
+    if ($('admCheckAllSubsBtn')) $('admCheckAllSubsBtn').hidden = dailyOnly;
+
     const checks = $('admStuSubjectChecks');
     checks.replaceChildren();
     (cObj.allSubjects || cObj.subjects || []).forEach(sub => {
@@ -1232,7 +1253,7 @@
       el('th', 'col-name', 'Student Name'),
       el('th', 'col-left', 'Class'),
       el('th', 'col-left', 'Batch'),
-      el('th', 'col-left', 'Enrolled Subjects'),
+      el('th', 'col-left', (!showAll && cObj && isDailyOnlyBatch(cObj)) ? 'Attendance Mode' : 'Enrolled Subjects'),
       el('th', '', 'Actions')
     );
     thead.append(hr);
@@ -1249,7 +1270,7 @@
         el('td', 'col-name', stu.name),
         el('td', 'col-left', classLabel),
         el('td', 'col-left', batchLabel),
-        el('td', 'col-left', (stu.subjects || []).join(', '))
+        el('td', 'col-left', formatStudentSubjectsLabel(stu, cls))
       );
 
       const actTd = el('td');
@@ -1325,12 +1346,13 @@
       subRow.replaceChildren();
       const targetObj = (portalData.classes || []).find(c => c.name === targetClassName) || currentClassObj;
       const avail = targetObj.allSubjects || targetObj.subjects || [];
+      subField.hidden = isDailyOnlyBatch(targetObj);
       avail.forEach(sub => {
         const chip = el('label', 'att-check-chip');
         const cb = document.createElement('input');
         cb.type = 'checkbox';
         cb.value = sub;
-        cb.checked = keepSelected ? keepSelected.indexOf(sub) !== -1 : true;
+        cb.checked = isDailyOnlyBatch(targetObj) ? true : (keepSelected ? keepSelected.indexOf(sub) !== -1 : true);
         chip.append(cb, document.createTextNode(sub));
         subRow.append(chip);
       });
@@ -1406,6 +1428,29 @@
     document.querySelectorAll('#admStuSubjectChecks input[type="checkbox"]').forEach(cb => { cb.checked = true; });
   });
 
+  function syncClassDailyModeToggle(isDaily) {
+    const cb = $('admClsDailyOnly');
+    const wrap = $('admClsSubjectsWrap');
+    const grid = $('admClsFieldsGrid');
+    const inp = $('admClsSubjects');
+    if (cb) cb.checked = Boolean(isDaily);
+    if (wrap) wrap.hidden = Boolean(isDaily);
+    if (grid) grid.classList.toggle('is-two', Boolean(isDaily));
+    if (inp) {
+      if (isDaily) {
+        inp.value = DAILY_ATT_SUBJECT;
+      } else if (isDailyOnlySubjectName(inp.value)) {
+        inp.value = '';
+      }
+    }
+  }
+
+  if ($('admClsDailyOnly')) {
+    $('admClsDailyOnly').addEventListener('change', e => {
+      syncClassDailyModeToggle(e.target.checked);
+    });
+  }
+
   // Separate "+ Add New Class / Batch" vs "Edit Selected Batch" buttons!
   $('admNewClassBtn').addEventListener('click', () => {
     const form = $('admClassForm');
@@ -1414,6 +1459,7 @@
     $('admClsGroup').value = '';
     $('admClsBatch').value = admProgFilter === 'Regular' ? 'Regular Batch' : 'Winter Crash Course';
     $('admClsSubjects').value = '';
+    syncClassDailyModeToggle(false);
     $('admDeleteClassBtn').hidden = true;
     form.hidden = false;
     $('admClsGroup').focus();
@@ -1423,11 +1469,13 @@
     const cObj = (portalData.classes || []).find(c => c.name === admClass);
     if (!cObj) return;
     const parsed = splitClassBatch(cObj.name);
+    const dailyOnly = isDailyOnlyBatch(cObj);
     $('admClassFormTitle').textContent = 'Edit Class / Batch — ' + cObj.name;
     $('admClsOriginalName').value = cObj.name;
     $('admClsGroup').value = cObj.classGroup || parsed.classGroup;
     $('admClsBatch').value = cObj.batchName !== undefined ? cObj.batchName : parsed.batchName;
     $('admClsSubjects').value = (cObj.allSubjects || cObj.subjects || []).join(', ');
+    syncClassDailyModeToggle(dailyOnly);
     $('admDeleteClassBtn').hidden = false;
     $('admClassForm').hidden = false;
   });
@@ -1439,13 +1487,16 @@
     const cg = $('admClsGroup').value.trim();
     const bn = $('admClsBatch').value.trim();
     const fullName = composeClassLabel(cg, bn, cg);
+    const subsVal = ($('admClsDailyOnly') && $('admClsDailyOnly').checked)
+      ? DAILY_ATT_SUBJECT
+      : $('admClsSubjects').value;
     const res = await runAdminMutation({
       action: 'save_class',
       originalName: $('admClsOriginalName').value.trim(),
       classGroup: cg,
       batchName: bn,
       className: fullName,
-      subjects: $('admClsSubjects').value
+      subjects: subsVal
     });
     if (res && res.ok) {
       admProgFilter = 'ALL';
@@ -1500,6 +1551,7 @@
     // Group unique Class/Batches cleanly: show every configured Class & Batch so per-batch teachers work too
     const seenGroups = [];
     allClasses.forEach(c => {
+      if (isDailyOnlyBatch(c)) return;
       const subs = c.allSubjects || c.subjects || [];
       if (!subs.length) return;
       seenGroups.push({target: c.name, classObj: c, subjects: subs});
@@ -1985,10 +2037,17 @@
     classSel.value = tClass;
 
     const cObj = classes.find(c => c.name === tClass);
+    const dailyOnly = isDailyOnlyBatch(cObj);
     subjSel.replaceChildren();
     cObj.subjects.forEach(s => subjSel.append(new Option(s, s)));
-    if (cObj.subjects.indexOf(tSubject) === -1) tSubject = cObj.subjects[0] || '';
+    if (dailyOnly) {
+      tSubject = cObj.subjects[0] || DAILY_ATT_SUBJECT;
+    } else if (cObj.subjects.indexOf(tSubject) === -1) {
+      tSubject = cObj.subjects[0] || '';
+    }
     subjSel.value = tSubject;
+    if ($('attMarkSubjectWrap')) $('attMarkSubjectWrap').hidden = dailyOnly;
+    if ($('attTeacherControlsGrid')) $('attTeacherControlsGrid').classList.toggle('is-four', !dailyOnly);
 
     const rec = findRecord(tDate, tClass, tSubject);
     const parsedNote = parseRecordTeacherAndTopic(rec && rec.note ? rec.note : '');
@@ -2110,11 +2169,13 @@
     applyPortalData(res, false);
 
     if (res.saved && res.saved.cleared) {
-      showAlert($('attTeacherAlert'), 'ok', 'Cleared record for ' + tClass + ' · ' + tSubject + ' (' + humanDate(tDate) + ').');
+      const clearLabel = isDailyOnlySubjectName(tSubject) ? tClass : (tClass + ' · ' + tSubject);
+      showAlert($('attTeacherAlert'), 'ok', 'Cleared record for ' + clearLabel + ' (' + humanDate(tDate) + ').');
     } else if (res.saved) {
       const s = res.saved;
       const absText = s.absentNames && s.absentNames.length ? 'Absent: ' + s.absentNames.join(', ') : 'All Present';
-      showAlert($('attTeacherAlert'), 'ok', 'Saved · ' + s.className + ' · ' + s.subject + ' · ' + humanDate(s.date) + ' — ' + s.presentCount + '/' + s.totalCount + ' Present (' + absText + ').');
+      const subPart = isDailyOnlySubjectName(s.subject) ? '' : (' · ' + s.subject);
+      showAlert($('attTeacherAlert'), 'ok', 'Saved · ' + s.className + subPart + ' · ' + humanDate(s.date) + ' — ' + s.presentCount + '/' + s.totalCount + ' Present (' + absText + ').');
     }
   }
 
@@ -2257,6 +2318,16 @@
     $('attStudentProfileWrap').hidden = true;
     $('attTableCard').hidden = false;
 
+    const dailyOnly = isDailyOnlyBatch(cObj);
+    if ($('attSubjectBar')) $('attSubjectBar').hidden = dailyOnly;
+
+    if (dailyOnly) {
+      pSubject = cObj.subjects[0] || DAILY_ATT_SUBJECT;
+      if ($('attBatchFacultyStrip')) $('attBatchFacultyStrip').hidden = true;
+      renderParentTable();
+      return;
+    }
+
     const allLabel = 'Subject-Wise Summary';
     const allPill = el('button', 'att-pill is-sub' + (pSubject === '__ALL__' ? ' is-active' : ''), allLabel);
     allPill.type = 'button';
@@ -2307,13 +2378,16 @@
     const overallPct = totalHeld > 0 ? Math.round((totalPres / totalHeld) * 100) : null;
 
     // 1. Summary Card
+    const dailyOnly = isDailyOnlyBatch(cObj);
     const headCard = el('div', 'att-card');
     const topRow = el('div', 'att-profile-top');
     const infoLeft = el('div');
     infoLeft.append(
       el('span', 'eyebrow', 'INDIVIDUAL STUDENT RECORD'),
       el('h2', 'att-profile-name', stu.name),
-      el('div', 'att-profile-sub', cObj.name + ' · Enrolled in: ' + stuSubjects.join(', '))
+      el('div', 'att-profile-sub', dailyOnly
+        ? (cObj.name + ' · Daily Attendance (One-to-One)')
+        : (cObj.name + ' · Enrolled in: ' + stuSubjects.join(', ')))
     );
     const rightBtns = el('div', 'att-btn-group');
     const backBtn = el('button', 'att-sm-btn', '← Back to Full Batch');
@@ -2330,14 +2404,30 @@
 
     const statGrid = el('div', 'att-stat-grid');
     const s1 = el('div', 'att-stat-box' + (overallPct !== null && overallPct >= 75 ? ' is-good' : ''));
-    s1.append(el('span', '', 'Overall Attendance'), el('strong', '', overallPct !== null ? overallPct + '%' : '—'), el('small', '', totalHeld ? (totalPres + ' of ' + totalHeld + ' classes attended') : 'No classes recorded yet'));
+    s1.append(
+      el('span', '', 'Overall Attendance'),
+      el('strong', '', overallPct !== null ? overallPct + '%' : '—'),
+      el('small', '', totalHeld
+        ? (totalPres + ' of ' + totalHeld + (dailyOnly ? ' days attended' : ' classes attended'))
+        : (dailyOnly ? 'No attendance days recorded yet' : 'No classes recorded yet'))
+    );
 
     const s2 = el('div', 'att-stat-box');
-    s2.append(el('span', '', 'Classes Present'), el('strong', '', String(totalPres)), el('small', '', 'Across ' + stuSubjects.length + (stuSubjects.length === 1 ? ' subject' : ' subjects')));
+    s2.append(
+      el('span', '', dailyOnly ? 'Days Present' : 'Classes Present'),
+      el('strong', '', String(totalPres)),
+      el('small', '', dailyOnly
+        ? 'Daily attendance'
+        : ('Across ' + stuSubjects.length + (stuSubjects.length === 1 ? ' subject' : ' subjects')))
+    );
 
     const totalAbs = totalHeld - totalPres;
     const s3 = el('div', 'att-stat-box' + (totalAbs > 0 ? ' is-absent' : ''));
-    s3.append(el('span', '', 'Classes Absent'), el('strong', '', String(totalAbs)), el('small', '', totalAbs === 0 ? 'Zero absences recorded' : 'Missed classes'));
+    s3.append(
+      el('span', '', dailyOnly ? 'Days Absent' : 'Classes Absent'),
+      el('strong', '', String(totalAbs)),
+      el('small', '', totalAbs === 0 ? 'Zero absences recorded' : (dailyOnly ? 'Missed days' : 'Missed classes'))
+    );
 
     const s4 = el('div', 'att-stat-box');
     s4.append(
@@ -2354,84 +2444,97 @@
       return;
     }
 
-    // 2. Subject-Wise Attendance Cards
-    const subCard = el('div', 'att-card');
-    const subHead = el('div', 'att-row-between');
-    subHead.style.marginBottom = '12px';
-    subHead.append(
-      el('h3', 'att-sec-title', 'Subject-Wise Attendance'),
-      el('span', 'att-help-line', 'Tap any subject card to filter the date-wise attendance log below')
-    );
-    subHead.querySelector('.att-sec-title').style.margin = '0';
-
-    const subGrid = el('div', 'att-subj-grid');
-    subStats.forEach(st => {
-      const item = el('div', 'att-subj-card' + (pProfileSub === st.subject ? ' is-selected' : ''));
-      const top = el('div', 'att-subj-card-top');
-      top.append(el('b', '', st.subject), makePctBadge(st.present, st.held));
-      const matchedTeachers = teachersForClassSubject(cObj, st.subject);
-      let tchrLine = null;
-      if (matchedTeachers.length) {
-        tchrLine = el('div', 'att-subj-teacher', matchedTeachers.map(m => formatTeacherLabel(m.teacher)).join(' · '));
-      }
-      const track = el('div', 'att-prog-track');
-      const fill = el('div', 'att-prog-fill' + (st.pct !== null && st.pct < 65 ? ' low' : (st.pct !== null && st.pct < 80 ? ' mid' : '')));
-      fill.style.width = (st.pct !== null ? st.pct : 0) + '%';
-      track.append(fill);
-      const meta = el('div', 'att-subj-card-meta');
-      meta.append(
-        el('span', '', st.held ? (st.present + ' Present · ' + st.absent + ' Absent') : 'No classes recorded yet'),
-        el('span', '', st.held + (st.held === 1 ? ' Class' : ' Classes'))
+    // 2. Subject-Wise Attendance Cards (omitted for One-to-One / Daily-Only students!)
+    if (!dailyOnly) {
+      const subCard = el('div', 'att-card');
+      const subHead = el('div', 'att-row-between');
+      subHead.style.marginBottom = '12px';
+      subHead.append(
+        el('h3', 'att-sec-title', 'Subject-Wise Attendance'),
+        el('span', 'att-help-line', 'Tap any subject card to filter the date-wise attendance log below')
       );
-      if (tchrLine) item.append(top, tchrLine, track, meta);
-      else item.append(top, track, meta);
-      item.addEventListener('click', () => {
-        pProfileSub = pProfileSub === st.subject ? '__ALL__' : st.subject;
-        renderStudentCompleteProfile(cObj, stu);
+      subHead.querySelector('.att-sec-title').style.margin = '0';
+
+      const subGrid = el('div', 'att-subj-grid');
+      subStats.forEach(st => {
+        const item = el('div', 'att-subj-card' + (pProfileSub === st.subject ? ' is-selected' : ''));
+        const top = el('div', 'att-subj-card-top');
+        top.append(el('b', '', st.subject), makePctBadge(st.present, st.held));
+        const matchedTeachers = teachersForClassSubject(cObj, st.subject);
+        let tchrLine = null;
+        if (matchedTeachers.length) {
+          tchrLine = el('div', 'att-subj-teacher', matchedTeachers.map(m => formatTeacherLabel(m.teacher)).join(' · '));
+        }
+        const track = el('div', 'att-prog-track');
+        const fill = el('div', 'att-prog-fill' + (st.pct !== null && st.pct < 65 ? ' low' : (st.pct !== null && st.pct < 80 ? ' mid' : '')));
+        fill.style.width = (st.pct !== null ? st.pct : 0) + '%';
+        track.append(fill);
+        const meta = el('div', 'att-subj-card-meta');
+        meta.append(
+          el('span', '', st.held ? (st.present + ' Present · ' + st.absent + ' Absent') : 'No classes recorded yet'),
+          el('span', '', st.held + (st.held === 1 ? ' Class' : ' Classes'))
+        );
+        if (tchrLine) item.append(top, tchrLine, track, meta);
+        else item.append(top, track, meta);
+        item.addEventListener('click', () => {
+          pProfileSub = pProfileSub === st.subject ? '__ALL__' : st.subject;
+          renderStudentCompleteProfile(cObj, stu);
+        });
+        subGrid.append(item);
       });
-      subGrid.append(item);
-    });
-    subCard.append(subHead, subGrid);
-    container.append(subCard);
+      subCard.append(subHead, subGrid);
+      container.append(subCard);
+    }
 
     // 3. Date-Wise Attendance Log
     const dateCard = el('div', 'att-card');
     const dateTop = el('div', 'att-row-between');
     dateTop.style.marginBottom = '12px';
-    const dTitle = el('h3', 'att-sec-title', 'Date-Wise Attendance Record');
+    const dTitle = el('h3', 'att-sec-title', dailyOnly ? 'Date-Wise Daily Attendance Record' : 'Date-Wise Attendance Record');
     dTitle.style.margin = '0';
-    const dPills = el('div', 'att-pill-row');
-    const allChip = el('button', 'att-filter-chip' + (pProfileSub === '__ALL__' ? ' is-active' : ''), 'All Subjects');
-    allChip.type = 'button';
-    allChip.addEventListener('click', () => { pProfileSub = '__ALL__'; renderStudentCompleteProfile(cObj, stu); });
-    dPills.append(allChip);
-    stuSubjects.forEach(sub => {
-      const ch = el('button', 'att-filter-chip' + (pProfileSub === sub ? ' is-active' : ''), sub);
-      ch.type = 'button';
-      ch.addEventListener('click', () => { pProfileSub = sub; renderStudentCompleteProfile(cObj, stu); });
-      dPills.append(ch);
-    });
-    dateTop.append(dTitle, dPills);
+    dateTop.append(dTitle);
+    if (!dailyOnly) {
+      const dPills = el('div', 'att-pill-row');
+      const allChip = el('button', 'att-filter-chip' + (pProfileSub === '__ALL__' ? ' is-active' : ''), 'All Subjects');
+      allChip.type = 'button';
+      allChip.addEventListener('click', () => { pProfileSub = '__ALL__'; renderStudentCompleteProfile(cObj, stu); });
+      dPills.append(allChip);
+      stuSubjects.forEach(sub => {
+        const ch = el('button', 'att-filter-chip' + (pProfileSub === sub ? ' is-active' : ''), sub);
+        ch.type = 'button';
+        ch.addEventListener('click', () => { pProfileSub = sub; renderStudentCompleteProfile(cObj, stu); });
+        dPills.append(ch);
+      });
+      dateTop.append(dPills);
+    }
     dateCard.append(dateTop);
 
     const filteredRecs = batchRecords
-      .filter(r => pProfileSub === '__ALL__' || r.subject === pProfileSub)
+      .filter(r => dailyOnly || pProfileSub === '__ALL__' || r.subject === pProfileSub)
       .slice()
       .sort((a, b) => b.date.localeCompare(a.date) || a.subject.localeCompare(b.subject));
 
     if (!filteredRecs.length) {
-      dateCard.append(el('div', 'att-empty', 'No date-wise attendance records yet' + (pProfileSub !== '__ALL__' ? ' for ' + pProfileSub : '') + '.'));
+      dateCard.append(el('div', 'att-empty', 'No date-wise attendance records yet' + (!dailyOnly && pProfileSub !== '__ALL__' ? ' for ' + pProfileSub : '') + '.'));
     } else {
       const tWrap = el('div', 'att-table-wrap');
       const tbl = el('table', 'att-table');
       const thead = el('thead');
       const hr = el('tr');
-      hr.append(
-        el('th', 'col-left', 'Date'),
-        el('th', 'col-left', 'Subject'),
-        el('th', '', 'Status'),
-        el('th', 'col-left', 'Teacher / Topic Note')
-      );
+      if (dailyOnly) {
+        hr.append(
+          el('th', 'col-left', 'Date'),
+          el('th', '', 'Status'),
+          el('th', 'col-left', 'Teacher / Note')
+        );
+      } else {
+        hr.append(
+          el('th', 'col-left', 'Date'),
+          el('th', 'col-left', 'Subject'),
+          el('th', '', 'Status'),
+          el('th', 'col-left', 'Teacher / Topic Note')
+        );
+      }
       thead.append(hr);
       const tbody = el('tbody');
       filteredRecs.forEach(r => {
@@ -2442,12 +2545,16 @@
         dtTd.textContent = humanDate(r.date);
         const stTd = el('td');
         stTd.append(el('span', 'att-status-word ' + (isAbs ? 'a' : 'p'), isAbs ? 'Absent' : 'Present'));
-        tr.append(
-          dtTd,
-          el('td', 'col-left', r.subject),
-          stTd,
-          el('td', 'col-left', r.note || '—')
-        );
+        if (dailyOnly) {
+          tr.append(dtTd, stTd, el('td', 'col-left', r.note || '—'));
+        } else {
+          tr.append(
+            dtTd,
+            el('td', 'col-left', r.subject),
+            stTd,
+            el('td', 'col-left', r.note || '—')
+          );
+        }
         tbody.append(tr);
       });
       tbl.append(thead, tbody);
@@ -2463,8 +2570,9 @@
   }
 
   function renderStudentSubjectMarksSection(container, cObj, stu, stuSubjects, stuMarks) {
+    const dailyOnly = isDailyOnlyBatch(cObj);
     const mkCard = el('div', 'att-card');
-    mkCard.append(el('h3', 'att-sec-title', 'Subject-Wise Test Marks — ' + stu.name));
+    mkCard.append(el('h3', 'att-sec-title', (dailyOnly ? 'Test Marks — ' : 'Subject-Wise Test Marks — ') + stu.name));
 
     if (!stuMarks.length) {
       mkCard.append(el('div', 'att-empty', 'No test marks have been posted yet for ' + stu.name + '.'));
@@ -2488,7 +2596,8 @@
       const block = el('div', 'att-marks-subj-block');
       const head = el('div', 'att-marks-subj-head');
       const headLeft = el('div');
-      headLeft.append(el('b', '', sub + ' (' + rows.length + (rows.length === 1 ? ' Test)' : ' Tests)')));
+      const headTitle = isDailyOnlySubjectName(sub) ? 'Tests' : sub;
+      headLeft.append(el('b', '', headTitle + ' (' + rows.length + (rows.length === 1 ? ' Test)' : ' Tests)')));
       const mkTeachers = teachersForClassSubject(cObj, sub);
       if (mkTeachers.length) {
         const subTchr = el('div', 'att-subj-teacher', mkTeachers.map(m => formatTeacherLabel(m.teacher)).join(' · '));
@@ -2544,11 +2653,18 @@
     wrap.replaceChildren();
     titleBox.replaceChildren();
     if (!cObj) return;
+    const dailyOnly = isDailyOnlyBatch(cObj);
 
     if (pTab === 'marks') {
       legend.hidden = true;
-      if (pSubject === '__ALL__') renderMarksAllSubjectsMatrix(cObj, wrap, titleBox);
+      if (dailyOnly) renderMarksSingleSubjectMatrix(cObj, cObj.subjects[0] || DAILY_ATT_SUBJECT, wrap, titleBox);
+      else if (pSubject === '__ALL__') renderMarksAllSubjectsMatrix(cObj, wrap, titleBox);
       else renderMarksSingleSubjectMatrix(cObj, pSubject, wrap, titleBox);
+      return;
+    }
+    if (dailyOnly) {
+      legend.hidden = false;
+      renderSubjectDateMatrix(cObj, cObj.subjects[0] || DAILY_ATT_SUBJECT, wrap, titleBox);
       return;
     }
     legend.hidden = pSubject === '__ALL__';
@@ -2611,21 +2727,31 @@
   }
 
   function renderSubjectDateMatrix(cObj, subject, wrap, titleBox) {
+    const dailyOnly = isDailyOnlyBatch(cObj) || isDailyOnlySubjectName(subject);
     const recs = (portalData.records || [])
       .filter(r => r.className === cObj.name && r.subject === subject)
       .sort((a, b) => a.date.localeCompare(b.date));
 
     titleBox.append(
-      el('strong', '', cObj.name + ' · ' + subject + ' (Date-Wise Attendance)'),
-      el('span', '', '  · ' + recs.length + (recs.length === 1 ? ' class held' : ' classes held'))
+      el('strong', '', dailyOnly
+        ? (cObj.name + ' · Date-Wise Daily Attendance')
+        : (cObj.name + ' · ' + subject + ' (Date-Wise Attendance)')),
+      el('span', '', '  · ' + recs.length + (dailyOnly
+        ? (recs.length === 1 ? ' day recorded' : ' days recorded')
+        : (recs.length === 1 ? ' class held' : ' classes held')))
     );
 
     const enrolled = cObj.students
       .filter(s => s.subjects.indexOf(subject) !== -1)
       .filter(s => !pSearch || s.name.toLowerCase().indexOf(pSearch) !== -1);
 
-    if (!enrolled.length) { wrap.append(el('div', 'att-empty', 'No matching student enrolled in ' + subject + '.')); return; }
-    if (!recs.length) { wrap.append(el('div', 'att-empty', 'No classes recorded yet for ' + cObj.name + ' · ' + subject + '.')); return; }
+    if (!enrolled.length) { wrap.append(el('div', 'att-empty', 'No matching student found.')); return; }
+    if (!recs.length) {
+      wrap.append(el('div', 'att-empty', dailyOnly
+        ? ('No daily attendance recorded yet for ' + cObj.name + '.')
+        : ('No classes recorded yet for ' + cObj.name + ' · ' + subject + '.')));
+      return;
+    }
 
     const table = el('table', 'att-table');
     const thead = el('thead');
@@ -2756,8 +2882,9 @@
     });
     tests.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
 
+    const dailyOnly = isDailyOnlyBatch(cObj) || isDailyOnlySubjectName(subject);
     titleBox.append(
-      el('strong', '', cObj.name + ' · ' + subject + ' · Test Marks'),
+      el('strong', '', dailyOnly ? (cObj.name + ' · Test Marks') : (cObj.name + ' · ' + subject + ' · Test Marks')),
       el('span', '', '  · ' + tests.length + (tests.length === 1 ? ' test' : ' tests'))
     );
 
@@ -2765,8 +2892,13 @@
       .filter(s => s.subjects.indexOf(subject) !== -1)
       .filter(s => !pSearch || s.name.toLowerCase().indexOf(pSearch) !== -1);
 
-    if (!enrolled.length) { wrap.append(el('div', 'att-empty', 'No matching student enrolled in ' + subject + '.')); return; }
-    if (!tests.length) { wrap.append(el('div', 'att-empty', 'No test marks posted yet for ' + cObj.name + ' · ' + subject + '.')); return; }
+    if (!enrolled.length) { wrap.append(el('div', 'att-empty', 'No matching student found.')); return; }
+    if (!tests.length) {
+      wrap.append(el('div', 'att-empty', dailyOnly
+        ? ('No test marks posted yet for ' + cObj.name + '.')
+        : ('No test marks posted yet for ' + cObj.name + ' · ' + subject + '.')));
+      return;
+    }
 
     const table = el('table', 'att-table');
     const thead = el('thead');
