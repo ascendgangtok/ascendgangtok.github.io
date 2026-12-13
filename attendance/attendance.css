@@ -46,6 +46,7 @@
 
 /* Alerts */
 .att-alert{margin:0 0 16px;padding:12px 15px;border-radius:10px;font-size:13px;font-weight:650;line-height:1.45}
+.att-below-save-alert{margin:14px 0 0!important}
 .att-alert.error{background:#fff4f4;border:1px solid #f1c0c2;color:#b41218}
 .att-alert.ok{background:#eefaf3;border:1px solid #bce5cc;color:#0f6b3c}
 .att-alert.warn{background:#fff9ec;border:1px solid #f2d9a0;color:#7c5200}
@@ -238,15 +239,21 @@
 .cnt-chip.a{background:#ffeaea;border-color:#f5c2c5;color:#d6151d}
 
 .att-tap-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
-.att-tap-row{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:12px 15px;border:1.5px solid #e4e6ea;border-radius:10px;background:#fff;text-align:left;cursor:pointer;transition:.12s;user-select:none}
-.att-tap-row:hover{border-color:#c9ccd2}
+.att-tap-row{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:10px 13px;border:1.5px solid #e4e6ea;border-radius:10px;background:#fff;text-align:left;transition:.12s;user-select:none}
+.att-tap-row:hover{border-color:#cfd3db}
 .att-tap-left{display:flex;align-items:center;gap:10px;min-width:0}
 .att-tap-num{font-size:11.5px;font-weight:850;color:#888;width:22px;flex-shrink:0}
 .att-tap-name{font-size:14.5px;font-weight:800;color:var(--ink);line-height:1.25}
-.att-tap-state{display:inline-flex;align-items:center;justify-content:center;min-width:82px;height:30px;padding:0 10px;border-radius:7px;font-size:11px;font-weight:900;letter-spacing:.5px;background:#eaf8f0;color:#117a43;border:1px solid #bfe8cf;flex-shrink:0}
-.att-tap-row.is-absent{background:#fff7f7;border-color:#ef1c24}
+.att-pa-key{font-size:11.5px;font-weight:750;color:#5c6370}
+.att-pa-key b{color:var(--ink);font-weight:900}
+.att-pa-group{display:inline-flex;align-items:center;gap:6px;flex-shrink:0}
+.att-pa-btn{display:inline-flex;align-items:center;justify-content:center;min-width:44px;height:36px;padding:0 12px;border-radius:8px;border:1.5px solid #d5d9e2;background:#fff;color:#5f6775;font-size:13.5px;font-weight:900;letter-spacing:.3px;cursor:pointer;transition:.12s}
+.att-pa-btn.is-p:hover{border-color:#2b9a60;color:#117a43;background:#f4fcf7}
+.att-pa-btn.is-a:hover{border-color:#e05258;color:#c8161d;background:#fff6f6}
+.att-pa-btn.is-p.is-selected{background:#14844a;border-color:#14844a;color:#fff;box-shadow:0 2px 6px rgba(20,132,74,.22)}
+.att-pa-btn.is-a.is-selected{background:#ef1c24;border-color:#ef1c24;color:#fff;box-shadow:0 2px 6px rgba(239,28,36,.24)}
+.att-tap-row.is-absent{background:#fff7f7;border-color:#f0b4b7}
 .att-tap-row.is-absent .att-tap-name{color:#b31217}
-.att-tap-row.is-absent .att-tap-state{background:#ef1c24;border-color:#ef1c24;color:#fff}
 
 .att-save-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px;padding-top:16px;border-top:1px solid #efefef;flex-wrap:wrap}
 .att-note-input{flex:1 1 220px;max-width:340px;height:44px;padding:0 13px;border:1px solid #d6d8dd;border-radius:9px;font-size:13.5px}

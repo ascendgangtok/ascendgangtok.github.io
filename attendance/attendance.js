@@ -2596,20 +2596,23 @@
 
   $('admMkClass').addEventListener('change', e => {
     e.target.dataset.cur = e.target.value;
+    if ($('admMarksSaveAlert')) showAlert($('admMarksSaveAlert'), '', '');
     renderAdminMarks();
   });
   $('admMkSubject').addEventListener('change', e => {
     e.target.dataset.cur = e.target.value;
+    if ($('admMarksSaveAlert')) showAlert($('admMarksSaveAlert'), '', '');
     renderAdminMarks();
   });
 
-  $('admSaveMarksBtn').addEventListener('click', () => {
+  $('admSaveMarksBtn').addEventListener('click', async () => {
+    if ($('admMarksSaveAlert')) showAlert($('admMarksSaveAlert'), '', '');
     const entries = Array.from(document.querySelectorAll('#admMarksEntryList .att-mk-grid')).map(r => ({
       studentId: r.dataset.studentId,
       score: r.querySelector('.mk-score').value.trim(),
       remarks: r.querySelector('.mk-rem').value.trim()
     }));
-    runAdminMutation({
+    const res = await runAdminMutation({
       action: 'save_marks',
       className: $('admMkClass').value,
       subject: $('admMkSubject').value,
@@ -2618,15 +2621,26 @@
       date: $('admMkDate').value,
       entries: entries
     });
+    if ($('admMarksSaveAlert') && res) {
+      if (res.ok) showAlert($('admMarksSaveAlert'), 'ok', res.notice || 'Saved test marks.');
+      else showAlert($('admMarksSaveAlert'), 'error', res.message || 'Could not save test marks.');
+    }
   });
 
   // -------------------------------------------------------------------------
   // TEACHER PORTAL (Attendance + Auto Teacher Attendance + Marks + Manage Students)
   // -------------------------------------------------------------------------
+  function clearTeacherAlerts() {
+    showAlert($('attTeacherAlert'), '', '');
+    if ($('tAttSaveAlert')) showAlert($('tAttSaveAlert'), '', '');
+    if ($('tMarksSaveAlert')) showAlert($('tMarksSaveAlert'), '', '');
+    if ($('tStuSaveAlert')) showAlert($('tStuSaveAlert'), '', '');
+  }
+
   document.querySelectorAll('#attTeacherTabs [data-teacher-tab]').forEach(btn => {
     btn.addEventListener('click', () => {
       tTab = btn.dataset.teacherTab;
-      showAlert($('attTeacherAlert'), '', '');
+      clearTeacherAlerts();
       renderTeacherView();
     });
   });
@@ -2739,7 +2753,7 @@
         tClass = p.className;
         tSubject = p.subject;
         rememberSelection(tClass, tSubject);
-        showAlert($('attTeacherAlert'), '', '');
+        clearTeacherAlerts();
         renderTeacherView();
       });
       pills.append(b);
@@ -2755,10 +2769,10 @@
     if (me) {
       $('attTeacherHeading').textContent = formatTeacherLabel(me);
       $('attTeacherSubheading').textContent = (me.subjectsText ? (me.subjectsText + ' · ') : '') +
-        'Your teacher attendance is marked automatically whenever you save daily student attendance.';
+        'Tap P (Present) or A (Absent) for each student and press Save Attendance (your teacher attendance is marked automatically).';
     } else {
       $('attTeacherHeading').textContent = 'Mark Attendance & Subject Marks';
-      $('attTeacherSubheading').textContent = 'All students start Present by default — tap any absent student and press Save Attendance.';
+      $('attTeacherSubheading').textContent = 'Tap P (Present) or A (Absent) for each student — all start P by default — then press Save Attendance.';
     }
 
     const hasMyLog = Boolean(me) || unlockedRole === 'admin';
@@ -2878,27 +2892,50 @@
 
     enrolled.forEach((stu, idx) => {
       const isAbs = tAbsentSet.has(stu.id);
-      const btn = el('button', 'att-tap-row' + (isAbs ? ' is-absent' : ''));
-      btn.type = 'button';
-      btn.setAttribute('aria-pressed', String(isAbs));
+      const row = el('div', 'att-tap-row' + (isAbs ? ' is-absent' : ''));
       const left = el('div', 'att-tap-left');
       const nameSpan = el('span', 'att-tap-name', stu.name);
       const ctxTag = studentContextTagText(stu);
       if (ctxTag) nameSpan.append(el('span', 'att-grade-tag', ctxTag));
       left.append(el('span', 'att-tap-num', String(idx + 1).padStart(2, '0')), nameSpan);
-      btn.append(left, el('span', 'att-tap-state', isAbs ? 'ABSENT' : 'PRESENT'));
-      btn.addEventListener('click', () => {
-        if (tAbsentSet.has(stu.id)) tAbsentSet.delete(stu.id);
-        else tAbsentSet.add(stu.id);
-        renderTeacherTapList(cls);
+
+      const paGroup = el('div', 'att-pa-group');
+      paGroup.setAttribute('role', 'group');
+      paGroup.setAttribute('aria-label', 'Attendance for ' + stu.name);
+
+      const pBtn = el('button', 'att-pa-btn is-p' + (!isAbs ? ' is-selected' : ''), 'P');
+      pBtn.type = 'button';
+      pBtn.title = 'Mark Present';
+      pBtn.setAttribute('aria-pressed', String(!isAbs));
+      pBtn.addEventListener('click', () => {
+        if (tAbsentSet.has(stu.id)) {
+          tAbsentSet.delete(stu.id);
+          if ($('tAttSaveAlert')) showAlert($('tAttSaveAlert'), '', '');
+          renderTeacherTapList(cls);
+        }
       });
-      listEl.append(btn);
+
+      const aBtn = el('button', 'att-pa-btn is-a' + (isAbs ? ' is-selected' : ''), 'A');
+      aBtn.type = 'button';
+      aBtn.title = 'Mark Absent';
+      aBtn.setAttribute('aria-pressed', String(isAbs));
+      aBtn.addEventListener('click', () => {
+        if (!tAbsentSet.has(stu.id)) {
+          tAbsentSet.add(stu.id);
+          if ($('tAttSaveAlert')) showAlert($('tAttSaveAlert'), '', '');
+          renderTeacherTapList(cls);
+        }
+      });
+
+      paGroup.append(pBtn, aBtn);
+      row.append(left, paGroup);
+      listEl.append(row);
     });
   }
 
   $('attMarkDate').addEventListener('change', e => {
     tDate = e.target.value;
-    showAlert($('attTeacherAlert'), '', '');
+    clearTeacherAlerts();
     renderTeacherView();
   });
 
@@ -2907,19 +2944,20 @@
     const cls = classesForTeacherPortal().find(c => c.name === tClass);
     tSubject = cls && cls.subjects[0] ? cls.subjects[0] : '';
     rememberSelection(tClass, tSubject);
-    showAlert($('attTeacherAlert'), '', '');
+    clearTeacherAlerts();
     renderTeacherView();
   });
 
   $('attMarkSubject').addEventListener('change', e => {
     tSubject = e.target.value;
     rememberSelection(tClass, tSubject);
-    showAlert($('attTeacherAlert'), '', '');
+    clearTeacherAlerts();
     renderTeacherView();
   });
 
   $('attResetPresentBtn').addEventListener('click', () => {
     tAbsentSet.clear();
+    if ($('tAttSaveAlert')) showAlert($('tAttSaveAlert'), '', '');
     renderTeacherTapList();
   });
 
@@ -2927,9 +2965,10 @@
     if (busy || !portalData) return;
     busy = true;
     const saveBtn = $('attSaveBtn');
+    const attAlertBox = $('tAttSaveAlert') || $('attTeacherAlert');
     saveBtn.disabled = true;
     saveBtn.textContent = clearFlag ? 'Clearing...' : 'Saving...';
-    showAlert($('attTeacherAlert'), '', '');
+    clearTeacherAlerts();
 
     const me = portalData.activeTeacher || null;
     const chosenTeacherName = me ? me.name : ($('attMarkTeacher') ? $('attMarkTeacher').value : '');
@@ -2956,7 +2995,7 @@
     saveBtn.textContent = 'Save Attendance';
 
     if (!res || !res.ok) {
-      showAlert($('attTeacherAlert'), 'error', (res && res.message) || 'Could not save attendance.');
+      showAlert(attAlertBox, 'error', (res && res.message) || 'Could not save attendance.');
       return;
     }
 
@@ -2966,7 +3005,7 @@
 
     if (res.saved && res.saved.cleared) {
       const clearLabel = isDailyOnlySubjectName(tSubject) ? tClass : (tClass + ' · ' + tSubject);
-      showAlert($('attTeacherAlert'), 'ok', 'Cleared attendance record for ' + clearLabel + ' (' + humanDate(tDate) + ').');
+      showAlert(attAlertBox, 'ok', 'Cleared attendance record for ' + clearLabel + ' (' + humanDate(tDate) + ').');
     } else if (res.saved) {
       const s = res.saved;
       const absText = s.absentNames && s.absentNames.length ? 'Absent: ' + s.absentNames.join(', ') : 'All Present';
@@ -2974,7 +3013,7 @@
       const tchrConfirm = s.teacherMarked && s.teacherName
         ? (' · Teacher Attendance marked for ' + s.teacherName)
         : '';
-      showAlert($('attTeacherAlert'), 'ok', '✓ Saved · ' + s.className + subPart + ' · ' + humanDate(s.date) + ' — ' + s.presentCount + '/' + s.totalCount + ' Present (' + absText + ')' + tchrConfirm + '.');
+      showAlert(attAlertBox, 'ok', '✓ Saved · ' + s.className + subPart + ' · ' + humanDate(s.date) + ' — ' + s.presentCount + '/' + s.totalCount + ' Present (' + absText + ')' + tchrConfirm + '.');
     }
   }
 
@@ -3130,7 +3169,10 @@
         }
       }
 
-      scInp.addEventListener('input', refreshLiveScoreState);
+      scInp.addEventListener('input', () => {
+        if ($('tMarksSaveAlert')) showAlert($('tMarksSaveAlert'), '', '');
+        refreshLiveScoreState();
+      });
       refreshLiveScoreState();
       scoreWrap.append(scInp, ofSpan, liveBadgeWrap);
 
@@ -3150,12 +3192,14 @@
     const cls = classesForTeacherPortal().find(c => c.name === tClass);
     tSubject = cls && cls.subjects[0] ? cls.subjects[0] : '';
     rememberSelection(tClass, tSubject);
+    clearTeacherAlerts();
     renderTeacherView();
   });
 
   $('tMkSubject').addEventListener('change', e => {
     tSubject = e.target.value;
     rememberSelection(tClass, tSubject);
+    clearTeacherAlerts();
     renderTeacherView();
   });
 
@@ -3179,6 +3223,7 @@
     $('tMkMax').value = '';
     $('tMkDate').value = portalData.today || new Date().toISOString().slice(0, 10);
     tLoadedExistingTest = '';
+    clearTeacherAlerts();
     const cObj = classesForTeacherPortal().find(c => c.name === tClass);
     if (cObj) renderTeacherMarksRoster(cObj, tSubject);
     $('tMkMax').focus();
@@ -3186,10 +3231,11 @@
 
   $('tSaveMarksBtn').addEventListener('click', async () => {
     if (busy || !portalData) return;
+    const mkAlertBox = $('tMarksSaveAlert') || $('attTeacherAlert');
     const maxMarks = $('tMkMax').value.trim();
     const dateVal = $('tMkDate').value || portalData.today || new Date().toISOString().slice(0, 10);
     if (!maxMarks || Number(maxMarks) <= 0) {
-      showAlert($('attTeacherAlert'), 'error', 'Please enter Total Marks (e.g. 20, 50, 80) before saving.');
+      showAlert(mkAlertBox, 'error', 'Please enter Total Marks (e.g. 20, 50, 80) before saving.');
       $('tMkMax').focus();
       return;
     }
@@ -3212,7 +3258,7 @@
       if (sc && !/^(ab|absent)$/i.test(sc)) {
         const sNum = Number(sc);
         if (!Number.isFinite(sNum) || sNum < 0 || sNum > numMax) {
-          showAlert($('attTeacherAlert'), 'error', 'Check marks for ' + r.dataset.studentName + ': "' + sc + '" must be between 0 and Total Marks (' + maxMarks + '), or AB.');
+          showAlert(mkAlertBox, 'error', 'Check marks for ' + r.dataset.studentName + ': "' + sc + '" must be between 0 and Total Marks (' + maxMarks + '), or AB.');
           return;
         }
       }
@@ -3222,7 +3268,7 @@
     busy = true;
     $('tSaveMarksBtn').disabled = true;
     $('tSaveMarksBtn').textContent = 'Saving...';
-    showAlert($('attTeacherAlert'), '', '');
+    clearTeacherAlerts();
 
     const res = await apiPost({
       action: 'save_marks',
@@ -3240,19 +3286,20 @@
     $('tSaveMarksBtn').textContent = 'Save Marks';
 
     if (!res || !res.ok) {
-      showAlert($('attTeacherAlert'), 'error', (res && res.message) || 'Could not save marks.');
+      showAlert(mkAlertBox, 'error', (res && res.message) || 'Could not save marks.');
       return;
     }
     if (res.savedTestName) $('tMkTest').value = res.savedTestName;
     applyPortalData(res, false);
-    showAlert($('attTeacherAlert'), 'ok', res.notice || 'Saved test marks.');
+    showAlert(mkAlertBox, 'ok', res.notice || 'Saved test marks.');
   });
 
   $('tDeleteTestBtn').addEventListener('click', async () => {
     if (busy || !tLoadedExistingTest) return;
     if (!window.confirm('Delete all saved marks for "' + tLoadedExistingTest + '"?')) return;
+    const mkAlertBox = $('tMarksSaveAlert') || $('attTeacherAlert');
     busy = true;
-    showAlert($('attTeacherAlert'), '', '');
+    clearTeacherAlerts();
     const res = await apiPost({
       action: 'delete_test_marks',
       code: activeCode,
@@ -3262,13 +3309,13 @@
     });
     busy = false;
     if (!res || !res.ok) {
-      showAlert($('attTeacherAlert'), 'error', (res && res.message) || 'Could not delete test.');
+      showAlert(mkAlertBox, 'error', (res && res.message) || 'Could not delete test.');
       return;
     }
     $('tMkTest').value = '';
     $('tMkMax').value = '';
     applyPortalData(res, false);
-    showAlert($('attTeacherAlert'), 'ok', res.notice || 'Deleted test marks.');
+    showAlert(mkAlertBox, 'ok', res.notice || 'Deleted test marks.');
   });
 
   // Teacher Tab 3: Add or Remove Students in Teacher's Subject List
@@ -3328,8 +3375,9 @@
       remBtn.addEventListener('click', async () => {
         if (!window.confirm('Remove ' + stu.name + ' from ' + scopeTitle + '?')) return;
         if (busy) return;
+        const stuAlertBox = $('tStuSaveAlert') || $('attTeacherAlert');
         busy = true;
-        showAlert($('attTeacherAlert'), '', '');
+        clearTeacherAlerts();
         const res = await apiPost({
           action: 'teacher_remove_student',
           code: activeCode,
@@ -3339,11 +3387,11 @@
         });
         busy = false;
         if (!res || !res.ok) {
-          showAlert($('attTeacherAlert'), 'error', (res && res.message) || 'Could not remove student.');
+          showAlert(stuAlertBox, 'error', (res && res.message) || 'Could not remove student.');
           return;
         }
         applyPortalData(res, false);
-        showAlert($('attTeacherAlert'), 'ok', res.notice || ('Removed ' + stu.name + '.'));
+        showAlert(stuAlertBox, 'ok', res.notice || ('Removed ' + stu.name + '.'));
       });
       actTd.append(remBtn);
 
@@ -3376,25 +3424,28 @@
     const subs = cls ? ((me ? cls.subjects : (cls.allSubjects || cls.subjects)) || []) : [];
     tSubject = subs[0] || '';
     rememberSelection(tClass, tSubject);
+    clearTeacherAlerts();
     renderTeacherView();
   });
 
   $('tStuSubject').addEventListener('change', e => {
     tSubject = e.target.value;
     rememberSelection(tClass, tSubject);
+    clearTeacherAlerts();
     renderTeacherView();
   });
 
   $('tAddStudentsForm').addEventListener('submit', async e => {
     e.preventDefault();
     if (busy || !portalData) return;
+    const stuAlertBox = $('tStuSaveAlert') || $('attTeacherAlert');
     const names = $('tStuNames').value.split(/\r?\n/).map(cleanStudentName).filter(Boolean);
     if (!names.length) {
-      showAlert($('attTeacherAlert'), 'error', 'Enter at least one student name.');
+      showAlert(stuAlertBox, 'error', 'Enter at least one student name.');
       return;
     }
     busy = true;
-    showAlert($('attTeacherAlert'), '', '');
+    clearTeacherAlerts();
     const res = await apiPost({
       action: 'teacher_add_students',
       code: activeCode,
@@ -3404,12 +3455,12 @@
     });
     busy = false;
     if (!res || !res.ok) {
-      showAlert($('attTeacherAlert'), 'error', (res && res.message) || 'Could not add student(s).');
+      showAlert(stuAlertBox, 'error', (res && res.message) || 'Could not add student(s).');
       return;
     }
     $('tStuNames').value = '';
     applyPortalData(res, false);
-    showAlert($('attTeacherAlert'), 'ok', res.notice || 'Added student(s).');
+    showAlert(stuAlertBox, 'ok', res.notice || 'Added student(s).');
   });
 
   // Teacher Tab 4: My Classes Conducted (Automatic Teacher Attendance Log)

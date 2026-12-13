@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#ef1c24">
   <link rel="icon" type="image/png" href="../assets/favicon.png">
   <link rel="stylesheet" href="../styles.css">
-  <link rel="stylesheet" href="attendance.css?v=8">
+  <link rel="stylesheet" href="attendance.css?v=9">
 </head>
 <body data-page="attendance">
 <header class="site-header att-header">
@@ -426,6 +426,7 @@
           <div style="margin-top:14px;display:flex;justify-content:flex-end">
             <button class="btn btn-primary att-compact-btn" type="button" id="admSaveMarksBtn">Save Test Marks</button>
           </div>
+          <div id="admMarksSaveAlert" class="att-below-save-alert" hidden></div>
         </div>
       </div>
     </section>
@@ -436,7 +437,7 @@
         <div class="att-title-block">
           <span class="eyebrow" id="attTeacherSession">FACULTY PORTAL · SESSION 2026–27</span>
           <h1 id="attTeacherHeading">Mark Attendance</h1>
-          <p class="att-help-line" id="attTeacherSubheading">All students start Present by default — tap any absent student and press Save Attendance (your teacher attendance is marked automatically).</p>
+          <p class="att-help-line" id="attTeacherSubheading">Tap P (Present) or A (Absent) for each student — all start P by default — then press Save Attendance.</p>
         </div>
         <div class="att-mode-tabs" id="attTeacherTabs">
           <button class="att-mode-tab is-active" type="button" data-teacher-tab="attendance">1. Attendance</button>
@@ -484,8 +485,9 @@
             <div class="att-teacher-bar">
               <div class="att-counts" id="attMarkCounts"></div>
               <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+                <span class="att-pa-key"><b>P</b> = Present &nbsp;·&nbsp; <b>A</b> = Absent</span>
                 <span id="attSavedState" style="font-size:12px;font-weight:800;color:#117a43"></span>
-                <button class="att-link-btn" type="button" id="attResetPresentBtn" hidden>Mark All Present</button>
+                <button class="att-link-btn" type="button" id="attResetPresentBtn" hidden>Mark All P</button>
               </div>
             </div>
 
@@ -498,6 +500,7 @@
                 <button class="btn btn-primary" type="button" id="attSaveBtn">Save Attendance</button>
               </div>
             </div>
+            <div id="tAttSaveAlert" class="att-below-save-alert" hidden></div>
           </div>
         </div>
       </div>
@@ -546,6 +549,7 @@
               <button class="btn btn-primary" type="button" id="tSaveMarksBtn">Save Marks</button>
             </div>
           </div>
+          <div id="tMarksSaveAlert" class="att-below-save-alert" hidden></div>
         </div>
       </div>
 
@@ -572,6 +576,7 @@
               <span class="att-help-line">Added students appear immediately in your Attendance and Marks sheets.</span>
               <button class="btn btn-primary att-compact-btn" type="submit">+ Add Student(s)</button>
             </div>
+            <div id="tStuSaveAlert" class="att-below-save-alert" hidden></div>
           </form>
         </div>
 
@@ -662,7 +667,7 @@
   </div>
 </footer>
 
-<script src="attendance-config.js?v=8"></script>
-<script src="attendance.js?v=8"></script>
+<script src="attendance-config.js?v=9"></script>
+<script src="attendance.js?v=9"></script>
 </body>
 </html>
