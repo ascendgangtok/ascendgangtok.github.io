@@ -2,12 +2,12 @@
 [hidden]{display:none!important}
 .att-header .nav-wrap{justify-content:space-between;height:78px}
 .att-header-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.att-screen-nav{display:inline-flex;align-items:center;gap:6px}
+.att-screen-nav{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
 .att-sm-btn{display:inline-flex;align-items:center;justify-content:center;height:36px;padding:0 13px;border-radius:8px;border:1px solid #dcdcdc;background:#fff;color:var(--ink);font-size:12px;font-weight:800;cursor:pointer;transition:.15s;white-space:nowrap}
 .att-sm-btn:hover{border-color:var(--red);color:var(--red)}
 .att-sm-btn.is-active{background:var(--ink);border-color:var(--ink);color:#fff}
 .att-compact-btn{min-height:40px;padding-inline:17px;font-size:12.5px;white-space:nowrap}
-.att-btn-group{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.att-btn-group{display:flex;align-items:center;gap:8px;flex-wrap:wrap;max-width:100%;min-width:0}
 .att-help-line{margin:3px 0 0;font-size:12.5px;color:var(--muted);font-weight:600}
 
 .att-demo-banner{background:#fff8eb;border-bottom:1px solid #f0d8a8;padding:9px 0;font-size:12.5px;color:#6e4700}
@@ -18,7 +18,17 @@
 /* Auth / Unlock Card */
 .att-auth-wrap{max-width:485px;margin:20px auto 0}
 .att-auth-card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:30px 28px;box-shadow:var(--shadow)}
-.att-auth-card h1{font-size:27px;line-height:1.18;color:var(--ink);margin:6px 0 18px}
+.att-auth-card h1{font-size:27px;line-height:1.18;color:var(--ink);margin:6px 0 8px}
+.att-auth-sub{margin:0 0 18px;font-size:13px;font-weight:600;color:var(--muted);line-height:1.45}
+.att-remember-row{display:flex;align-items:center;gap:9px;margin:2px 0 15px;font-size:12.8px;font-weight:750;color:var(--ink);cursor:pointer;user-select:none}
+.att-remember-row input{width:16px;height:16px;accent-color:var(--red);margin:0;flex-shrink:0}
+.att-auth-help{margin-top:13px;font-size:12.3px;font-weight:650;color:var(--muted);text-align:center;line-height:1.4}
+.att-auth-help a{color:var(--red);font-weight:800;text-decoration:underline;text-underline-offset:2px}
+.att-phone-chip{display:inline-flex;align-items:center;padding:2px 7px;border-radius:6px;background:#f2f4f8;border:1px solid #e1e5ee;color:#394150;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11.5px;font-weight:750}
+.att-pin-pill{display:inline-flex;align-items:center;padding:2px 8px;border-radius:6px;background:#eefaf3;border:1px solid #bce5cc;color:#0f6b3c;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;font-weight:850;letter-spacing:.6px}
+.att-wa-btn{display:inline-flex;align-items:center;justify-content:center;height:32px;padding:0 11px;border-radius:8px;border:1px solid #bfe6cb;background:#eefaf3;color:#0e6c3b;font-size:11.5px;font-weight:850;cursor:pointer;text-decoration:none;white-space:nowrap;transition:.14s}
+.att-wa-btn:hover{background:#14844a;border-color:#14844a;color:#fff}
+.att-device-pill{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;background:#eefaf3;border:1px solid #bce5cc;color:#0f6b3c;font-size:11.5px;font-weight:850}
 .att-field{display:block;margin-bottom:14px}
 .att-field>span{display:block;font-size:12.5px;font-weight:800;color:var(--ink);margin-bottom:6px}
 .att-field input,.att-field textarea,.att-control select,.att-control input{width:100%;height:46px;padding:0 14px;border:1px solid #d4d6da;border-radius:9px;background:#fff;color:var(--ink);font-size:14.5px;font-weight:650;outline:none;transition:border-color .15s,box-shadow .15s}
@@ -77,7 +87,7 @@
 .att-share-row{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:15px 18px;border:1px solid #e6e8ec;border-radius:11px;background:#fcfcfd;flex-wrap:wrap}
 .att-share-row+.att-share-row{margin-top:11px}
 .att-share-info{display:flex;flex-direction:column;gap:3px;min-width:0}
-.att-tag{display:inline-block;width:max-content;padding:3px 8px;border-radius:5px;background:#eef0f3;color:var(--ink);font-size:9.5px;font-weight:900;letter-spacing:.7px}
+.att-tag{display:inline-block;width:fit-content;max-width:100%;padding:3px 8px;border-radius:5px;background:#eef0f3;color:var(--ink);font-size:9.5px;font-weight:900;letter-spacing:.7px}
 .att-tag.is-red{background:#fff0f0;color:var(--red)}
 .att-share-info strong{font-size:20px;color:var(--ink);letter-spacing:.4px}
 .att-share-info small{font-size:12px;color:var(--muted);word-break:break-all}
@@ -339,8 +349,8 @@
   .att-tap-list{grid-template-columns:1fr}
 }
 @media(max-width:640px){
-  .att-header .nav-wrap{height:auto;min-height:66px;padding:8px 0;gap:10px}
-  .att-header-actions{gap:5px}
+  .att-header .nav-wrap{flex-wrap:wrap;height:auto;min-height:66px;padding:8px 0;gap:8px 10px}
+  .att-header-actions{gap:5px;max-width:100%}
   .att-sm-btn{height:33px;padding:0 10px;font-size:11.5px}
   .att-mk-grid{grid-template-columns:1fr 90px}
   .att-mk-grid input:last-child{grid-column:1/-1}
@@ -365,16 +375,18 @@
   .att-card{padding:14px 13px}
   .att-active-class-card{padding:10px 13px;margin-bottom:11px}
   .att-title-block h1{font-size:22px}
-  .att-teacher-tabs{display:grid;grid-template-columns:1fr 1fr;width:100%;gap:4px;padding:4px}
-  .att-teacher-tabs .att-mode-tab{height:40px;width:100%;text-align:center}
+  .att-teacher-tabs,#attAdminTabs{display:grid;grid-template-columns:1fr 1fr;width:100%;gap:4px;padding:4px}
+  .att-teacher-tabs .att-mode-tab,#attAdminTabs .att-mode-tab{height:40px;width:100%;text-align:center;padding:0 8px}
   .att-controls-grid,.att-batch-form-grid,.att-parent-filter-grid{grid-template-columns:1fr!important}
   .att-controls-grid.att-marks-meta-grid{grid-template-columns:1fr 1.15fr!important}
   .att-controls-grid.att-marks-meta-grid .att-control:first-child{grid-column:1/-1}
   .att-test-card-btn,.att-new-test-card-btn{flex:1 1 calc(50% - 5px);min-width:140px}
   .att-temp-url-form{flex-direction:column}
-  .att-search{flex:1 1 100%}
+  .att-search,.att-btn-group .att-search{flex:1 1 100%;min-width:0}
+  #admStuAccessBatchFilter{width:100%;max-width:100%;min-width:0}
   .att-save-actions,.att-share-btns{width:100%}
-  .att-save-actions .btn,.att-share-btns .btn,.att-share-btns .att-sm-btn{flex:1}
+  .att-save-actions .btn{flex:1}
+  .att-share-btns .btn,.att-share-btns .att-sm-btn{flex:1 1 180px}
   .att-table th.col-idx,.att-table td.col-idx{display:none}
   .att-table th.col-name,.att-table td.col-name{min-width:128px;max-width:155px;padding:9px 10px}
   .att-table th,.att-table td{padding:9px 9px;font-size:12px}

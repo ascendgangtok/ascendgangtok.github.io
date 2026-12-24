@@ -14,10 +14,12 @@
   const SYNC_ID_RE = /^[A-Za-z0-9_-]{20,160}$/;
   const STORAGE_API_OVERRIDE = 'ascend_att_api_url_override';
   const STORAGE_PARENT_CODE = 'ascend_att_parent_code';
+  const STORAGE_STUDENT_DEVICE = 'ascend_att_student_device_v1';
+  const STORAGE_STUDENT_PHONE = 'ascend_att_student_phone_v1';
   const STORAGE_TEACHER_PIN = 'ascend_att_teacher_pin';
   const STORAGE_ADMIN_PIN = 'ascend_att_admin_pin';
   const STORAGE_LAST_SEL = 'ascend_att_last_selection';
-  const STORAGE_DEMO_DB = 'ascend_att_local_preview_db_v6';
+  const STORAGE_DEMO_DB = 'ascend_att_local_preview_db_v7';
   const STORAGE_TEACHERS_LOCAL = 'ascend_att_teachers_local_v2';
   const TIMEOUT_MS = 25000;
 
@@ -60,14 +62,16 @@
   const reqMode = params.get('mode');
   let authRole = reqMode === 'admin' ? 'admin' : (reqMode === 'teacher' ? 'teacher' : 'parent');
   const urlCode = (params.get('code') || '').trim();
+  const urlStudentInvite = (params.get('s') || '').trim();
   const urlSync = (params.get('sync') || '').trim();
   if (urlSync && SYNC_ID_RE.test(urlSync) && authRole !== 'admin' && !GAS_URL_RE.test(String(cfg.ATTENDANCE_API_URL || '').trim())) {
     try {
       localStorage.setItem(STORAGE_API_OVERRIDE, 'https://script.google.com/macros/s/' + urlSync + '/exec');
     } catch (e) {}
   }
-  if (urlCode || urlSync) {
+  if (urlCode || urlStudentInvite || urlSync) {
     params.delete('code');
+    params.delete('s');
     params.delete('sync');
     const cleanQ = params.toString();
     history.replaceState(null, '', location.pathname + (cleanQ ? '?' + cleanQ : ''));
@@ -75,7 +79,10 @@
 
   let demoMode = false;
   let activeCode = '';
-  let unlockedRole = ''; // 'parent' | 'teacher' | 'admin'
+  let activeDeviceToken = '';
+  let activeStudentSessionCreds = null;
+  let cachedServerStatus = null;
+  let unlockedRole = ''; // 'student' | 'parent' | 'teacher' | 'admin'
   let activeScreen = 'parent'; // 'parent' | 'teacher' | 'admin'
   let portalData = null;
 
@@ -86,9 +93,12 @@
   let admRosterScope = 'batch'; // 'batch' | 'all'
   let admRosterQuery = '';
   let editingStudentId = '';
+  let focusPhonesOnOpenId = '';
   let admTchrFilterId = 'ALL';
   let admTchrMonth = '';
   let admCodeManuallyEdited = false;
+  let admStuAccessBatch = 'ALL';
+  let admStuAccessQuery = '';
 
   // Parent state
   let pTab = 'attendance';
@@ -133,13 +143,67 @@
   const yearEl = $('attYear');
   if (yearEl) yearEl.textContent = String(new Date().getFullYear());
 
-  // Show / Hide button for code input
+  // Show / Hide button for code & student PIN inputs
   $('attTogglePwBtn').addEventListener('click', () => {
     const inp = $('attCodeInput');
     const isPw = inp.type === 'password';
     inp.type = isPw ? 'text' : 'password';
     $('attTogglePwBtn').textContent = isPw ? 'Hide' : 'Show';
   });
+
+  if ($('attToggleStuPinBtn')) {
+    $('attToggleStuPinBtn').addEventListener('click', () => {
+      const inp = $('attStudentPinInput');
+      const isPw = inp.type === 'password';
+      inp.type = isPw ? 'text' : 'password';
+      $('attToggleStuPinBtn').textContent = isPw ? 'Hide' : 'Show';
+    });
+  }
+
+  function normalizeIndianPhone(raw) {
+    let digits = String(raw || '').replace(/\D+/g, '');
+    if (!digits) return '';
+    if (digits.length === 12 && digits.indexOf('91') === 0) digits = digits.slice(2);
+    else if (digits.length === 11 && digits.indexOf('0') === 0) digits = digits.slice(1);
+    if (/^[6-9]\d{9}$/.test(digits)) return digits;
+    if (digits.length >= 8 && digits.length <= 15) return digits;
+    return '';
+  }
+
+  function parsePhoneList(raw) {
+    const arr = Array.isArray(raw) ? raw : String(raw || '').split(/[,;\n/|]+/);
+    const out = [];
+    arr.forEach(item => {
+      const norm = normalizeIndianPhone(item);
+      if (norm && out.indexOf(norm) === -1) out.push(norm);
+    });
+    return out.slice(0, 6);
+  }
+
+  function formatPhoneDisplay(p) {
+    const s = String(p || '').trim();
+    if (/^\d{10}$/.test(s)) return s.slice(0, 5) + ' ' + s.slice(5);
+    return s;
+  }
+
+  function updateAskPinWhatsappHref() {
+    const lnk = $('attAskPinWhatsappLink');
+    if (!lnk) return;
+    const norm = normalizeIndianPhone($('attPhoneInput') ? $('attPhoneInput').value : '');
+    const msg = norm
+      ? ('Hello Ascend Coaching Institute, please share my 4-digit Student Portal PIN for registered mobile number ' + norm + '.')
+      : 'Hello Ascend Coaching Institute, please share my 4-digit Student Portal PIN.';
+    lnk.href = 'https://wa.me/917797898999?text=' + encodeURIComponent(msg);
+  }
+
+  if ($('attPhoneInput')) {
+    try {
+      const savedPh = localStorage.getItem(STORAGE_STUDENT_PHONE) || '';
+      if (savedPh) $('attPhoneInput').value = formatPhoneDisplay(savedPh);
+    } catch (e) {}
+    updateAskPinWhatsappHref();
+    $('attPhoneInput').addEventListener('input', updateAskPinWhatsappHref);
+  }
 
   function cleanStudentName(raw) {
     return String(raw || '')
@@ -560,6 +624,10 @@
       if (unassignedPool && role !== 'admin') return null;
       const stu = db.students.filter(s => s.className === c.name).map(s => ({
         ...s,
+        idNo: s.idNo || '',
+        phones: Array.isArray(s.phones) ? s.phones : [],
+        pin: s.pin || '4827',
+        inviteToken: 'DEMO.' + s.id + '.' + (s.pin || '4827'),
         gradeLabel: s.gradeLabel || '',
         optedSubjects: s.optedSubjects || '',
         studentTeachers: Array.isArray(s.studentTeachers) ? s.studentTeachers : []
@@ -580,10 +648,11 @@
     }).filter(Boolean);
     const out = {
       ok: true,
-      apiVersion: 5,
+      apiVersion: 7,
+      parentAuthMode: 'phone_pin',
       role: role,
       sessionLabel: db.sessionLabel,
-      today: new Date().toISOString().slice(0, 10),
+      today: localTodayIso(),
       classes: role === 'admin' ? allClasses : allClasses.filter(c => !c.unassignedPool && c.students.length && c.subjects.length),
       teachers: Array.isArray(db.teachers) && db.teachers.length ? db.teachers : cloneDefaultTeachers(),
       teacherAttendance: Array.isArray(db.teacherAttendance) ? db.teacherAttendance : [],
@@ -595,10 +664,77 @@
     return out;
   }
 
+  function buildDemoStudentScopedState(db, matchedStudents, phoneUsed) {
+    const allowedIds = new Set(matchedStudents.map(s => s.id));
+    const allowedClasses = new Set(matchedStudents.map(s => s.className));
+    const classes = db.classes
+      .filter(c => allowedClasses.has(c.name) && !isUnassignedPoolBatch(c))
+      .map(c => {
+        const parsed = splitClassBatch(c.name);
+        const myStu = matchedStudents.filter(s => s.className === c.name).map(s => ({
+          id: s.id,
+          idNo: s.idNo || '',
+          name: s.name,
+          subjects: s.subjects,
+          gradeLabel: s.gradeLabel || '',
+          optedSubjects: s.optedSubjects || '',
+          studentTeachers: Array.isArray(s.studentTeachers) ? s.studentTeachers : []
+        }));
+        const actSub = c.subjects.filter(sub => myStu.some(s => s.subjects.indexOf(sub) !== -1));
+        return {
+          name: c.name,
+          classGroup: c.classGroup || parsed.classGroup,
+          batchName: c.batchName !== undefined ? c.batchName : parsed.batchName,
+          programme: c.programme || resolveProgrammeForClass(c.name, parsed.batchName),
+          unassignedPool: false,
+          startDate: c.startDate || '',
+          endDate: c.endDate || '',
+          allSubjects: actSub,
+          subjects: actSub,
+          students: myStu
+        };
+      });
+    return {
+      ok: true,
+      apiVersion: 7,
+      parentAuthMode: 'phone_pin',
+      role: 'student',
+      openScreen: 'parent',
+      scopedStudent: true,
+      matchedPhone: phoneUsed || '',
+      deviceToken: 'DEMODEV.' + matchedStudents[0].id + '.' + (phoneUsed || 'LINK') + '.' + (matchedStudents[0].pin || '4827'),
+      sessionLabel: db.sessionLabel,
+      today: localTodayIso(),
+      classes: classes,
+      teachers: Array.isArray(db.teachers) && db.teachers.length ? db.teachers : cloneDefaultTeachers(),
+      holidays: db.holidays,
+      records: (db.records || []).filter(r => allowedClasses.has(r.className)).map(r => ({
+        ...r,
+        absentIds: (r.absentIds || []).filter(id => allowedIds.has(id))
+      })),
+      marks: (db.marks || []).filter(m => allowedIds.has(m.studentId))
+    };
+  }
+
   function handleDemoRequest(payload) {
     const db = loadDemoDb();
     const act = payload.action;
-    if (act === 'status') return {ok: true, initialized: true};
+    if (act === 'status') return {ok: true, initialized: true, apiVersion: 7, parentAuthMode: 'phone_pin'};
+    if (act === 'parent_login') {
+      const ph = normalizeIndianPhone(payload.phone);
+      const pin = String(payload.pin || '').trim();
+      const byPh = (db.students || []).filter(s => Array.isArray(s.phones) && s.phones.indexOf(ph) !== -1);
+      if (!byPh.length) return {ok: false, message: 'This mobile number is not registered yet.'};
+      const byPin = byPh.filter(s => String(s.pin || '4827') === pin);
+      if (!byPin.length) return {ok: false, message: 'Incorrect 4-digit Student PIN.'};
+      return buildDemoStudentScopedState(db, byPin, ph);
+    }
+    if (act === 'load' && (payload.deviceToken || payload.inviteToken)) {
+      const tok = String(payload.inviteToken || payload.deviceToken || '').split('.');
+      const stu = (db.students || []).find(s => s.id === tok[1]);
+      if (!stu) return {ok: false, message: 'Session expired. Please sign in again.'};
+      return buildDemoStudentScopedState(db, [stu], '');
+    }
     if (act === 'load') return buildDemoState(db, payload.role || 'admin');
     if (act === 'update_codes') {
       db.parentCode = payload.parentCode;
@@ -661,6 +797,7 @@
       const gradeLabel = String(payload.gradeLabel || '').trim();
       const optedSubjects = String(payload.optedSubjects || '').trim();
       const stuTeachers = sanitizeDemoStudentTeachers(payload.studentTeachers, db.teachers);
+      const stuPhones = parsePhoneList(payload.phones || []);
       const cObj = db.classes.find(c => c.name === payload.className);
       const chosenSubs = (cObj && isDailyOnlyBatch(cObj)) ? cObj.subjects.slice() : (payload.subjects || []);
       (payload.names || []).map(cleanStudentName).filter(Boolean).forEach(n => {
@@ -670,6 +807,8 @@
           if (gradeLabel) ex.gradeLabel = gradeLabel;
           if (optedSubjects) ex.optedSubjects = optedSubjects;
           if (stuTeachers.length) ex.studentTeachers = stuTeachers;
+          if (stuPhones.length) ex.phones = stuPhones;
+          if (!ex.pin) ex.pin = String(1000 + Math.floor(Math.random() * 8999));
         } else {
           db.nextSeq = (db.nextSeq || 0) + 1;
           db.students.push({
@@ -679,6 +818,8 @@
             subjects: chosenSubs,
             gradeLabel: gradeLabel,
             optedSubjects: optedSubjects,
+            phones: stuPhones,
+            pin: String(1000 + Math.floor(Math.random() * 8999)),
             studentTeachers: stuTeachers
           });
           added++;
@@ -701,12 +842,24 @@
       st.name = nm;
       st.className = nextCls;
       st.subjects = nextSubs;
+      if (payload.phones !== undefined) st.phones = parsePhoneList(payload.phones);
+      if (payload.pin !== undefined && /^\d{4,8}$/.test(String(payload.pin).trim())) st.pin = String(payload.pin).trim();
+      if (payload.idNo !== undefined) st.idNo = String(payload.idNo || '').trim();
       if (payload.gradeLabel !== undefined) st.gradeLabel = String(payload.gradeLabel || '').trim();
       if (payload.optedSubjects !== undefined) st.optedSubjects = String(payload.optedSubjects || '').trim();
       if (payload.studentTeachers !== undefined) st.studentTeachers = sanitizeDemoStudentTeachers(payload.studentTeachers, db.teachers);
       saveDemoDb(db);
       const r = buildDemoState(db, 'admin');
-      r.notice = 'Saved assignment for ' + nm + ' (' + nextCls + ').';
+      r.notice = 'Saved details & login access for ' + nm + ' (' + nextCls + ').';
+      return r;
+    }
+    if (act === 'reset_student_pin') {
+      const st = db.students.find(s => s.id === payload.studentId);
+      if (!st) return {ok: false, message: 'Student not found.'};
+      st.pin = String(1000 + Math.floor(Math.random() * 8999));
+      saveDemoDb(db);
+      const r = buildDemoState(db, 'admin');
+      r.notice = 'Generated new 4-digit PIN (' + st.pin + ') for ' + st.name + '.';
       return r;
     }
     if (act === 'remove_student') {
@@ -1030,8 +1183,17 @@
   }
 
   // -------------------------------------------------------------------------
-  // Auth / First-Time Admin Setup / Demo Preview
+  // Auth / First-Time Admin Setup / Private Student Phone+PIN+Device Recognition
   // -------------------------------------------------------------------------
+  async function getServerStatusCached() {
+    if (demoMode) return {ok: true, initialized: true, apiVersion: 7, parentAuthMode: 'phone_pin'};
+    if (cachedServerStatus) return cachedServerStatus;
+    if (!hasLiveEndpoint()) return null;
+    const st = await apiPost({action: 'status'});
+    if (st && st.ok) cachedServerStatus = st;
+    return st;
+  }
+
   async function renderAuthCard() {
     const configured = hasLiveEndpoint();
     $('roleParentLink').classList.toggle('is-current', authRole === 'parent');
@@ -1039,41 +1201,56 @@
     $('roleAdminLink').classList.toggle('is-current', authRole === 'admin');
 
     $('attInitForm').hidden = true;
-    $('attAuthForm').hidden = false;
+    if ($('attParentPhoneForm')) $('attParentPhoneForm').hidden = true;
+    $('attAuthForm').hidden = true;
     $('attUnconfiguredBox').hidden = !(authRole === 'admin' && !configured);
-
-    // Always use alphanumeric text keyboard so codes like WCC2627 / WCC202627 work on mobile phones!
     $('attCodeInput').inputMode = 'text';
 
     if (authRole === 'admin') {
       $('attAuthEyebrow').textContent = 'INSTITUTE ADMIN';
       $('attAuthTitle').textContent = 'Admin Login';
+      if ($('attAuthSubtitle')) $('attAuthSubtitle').textContent = 'Manage students, mobile numbers, 4-digit PINs, teachers, attendance, and marks.';
       $('attAuthLabel').textContent = 'Admin PIN';
       $('attCodeInput').placeholder = 'Enter Admin PIN';
       $('attAuthSubmit').textContent = 'Open Admin Panel';
 
       if (configured) {
-        const st = await apiPost({action: 'status'});
-        if (st && st.ok && st.initialized === false) {
+        $('attAuthForm').hidden = false;
+        const st = await getServerStatusCached();
+        if (authRole === 'admin' && st && st.ok && st.initialized === false) {
           $('attAuthTitle').textContent = 'First-Time Admin Setup';
           $('attAuthForm').hidden = true;
           $('attInitForm').hidden = false;
         }
-      } else {
-        $('attAuthForm').hidden = true;
       }
     } else if (authRole === 'teacher') {
       $('attAuthEyebrow').textContent = 'FACULTY PORTAL';
       $('attAuthTitle').textContent = 'Teacher Login';
+      if ($('attAuthSubtitle')) $('attAuthSubtitle').textContent = 'Enter your personal 7-character Teacher Code to mark attendance or update test marks.';
       $('attAuthLabel').textContent = '7-Digit Teacher Code';
       $('attCodeInput').placeholder = 'e.g. VS12WCC';
       $('attAuthSubmit').textContent = 'Open Faculty Portal';
+      $('attAuthForm').hidden = false;
     } else {
-      $('attAuthEyebrow').textContent = 'STUDENT ATTENDANCE';
-      $('attAuthTitle').textContent = 'Attendance Portal';
-      $('attAuthLabel').textContent = 'Access Code';
-      $('attCodeInput').placeholder = 'Enter Access Code';
-      $('attAuthSubmit').textContent = 'View Attendance';
+      $('attAuthEyebrow').textContent = 'STUDENT & PARENT PORTAL';
+      $('attAuthTitle').textContent = 'Student Attendance & Marks';
+      if ($('attAuthSubtitle')) {
+        $('attAuthSubtitle').textContent = 'Sign in with your registered mobile number (Parent or Student) and 4-digit PIN.';
+      }
+      if ($('attParentPhoneForm')) $('attParentPhoneForm').hidden = false;
+      else $('attAuthForm').hidden = false;
+
+      if (configured && !demoMode) {
+        const st = await getServerStatusCached();
+        if (authRole === 'parent' && st && st.ok && Number(st.apiVersion) < 7) {
+          // Graceful fallback during the 30 seconds before Code.gs v7 is saved on script.google.com
+          if ($('attParentPhoneForm')) $('attParentPhoneForm').hidden = true;
+          $('attAuthForm').hidden = false;
+          $('attAuthLabel').textContent = 'Access Code';
+          $('attCodeInput').placeholder = 'Enter Access Code';
+          $('attAuthSubmit').textContent = 'View Attendance';
+        }
+      }
     }
   }
 
@@ -1082,6 +1259,7 @@
       authRole = btn.dataset.authRole;
       showAlert($('attAuthAlert'), '', '');
       $('attCodeInput').value = '';
+      if ($('attStudentPinInput')) $('attStudentPinInput').value = '';
       renderAuthCard();
     });
   });
@@ -1188,6 +1366,114 @@
     showScreen(targetScreen);
   }
 
+  async function unlockStudentWithPhonePin(rawPhone, rawPin, rememberDevice) {
+    if (busy) return;
+    const normPhone = normalizeIndianPhone(rawPhone);
+    const cleanPin = String(rawPin || '').replace(/\s+/g, '');
+    if (!normPhone || normPhone.length < 10) {
+      showAlert($('attAuthAlert'), 'error', 'Please enter your registered 10-digit mobile number.');
+      if ($('attPhoneInput')) $('attPhoneInput').focus();
+      return;
+    }
+    if (!cleanPin || cleanPin.length < 4) {
+      showAlert($('attAuthAlert'), 'error', 'Please enter your 4-digit Student PIN.');
+      if ($('attStudentPinInput')) $('attStudentPinInput').focus();
+      return;
+    }
+
+    busy = true;
+    const btn = $('attParentLoginSubmit');
+    const prevText = btn ? btn.textContent : 'View My Attendance & Marks';
+    if (btn) { btn.disabled = true; btn.textContent = 'Verifying...'; }
+    showAlert($('attAuthAlert'), '', '');
+
+    const res = await apiPost({
+      action: 'parent_login',
+      phone: normPhone,
+      pin: cleanPin,
+      rememberDevice: rememberDevice !== false
+    });
+
+    busy = false;
+    if (btn) { btn.disabled = false; btn.textContent = prevText; }
+
+    if (!res || !res.ok) {
+      showAlert($('attAuthAlert'), 'error', (res && res.message) || 'Could not sign in. Please check your mobile number and 4-digit PIN.');
+      return;
+    }
+
+    activeCode = '';
+    unlockedRole = 'student';
+    activeDeviceToken = res.deviceToken || '';
+    activeStudentSessionCreds = {phone: normPhone, pin: cleanPin};
+    try {
+      localStorage.removeItem(STORAGE_PARENT_CODE);
+      localStorage.setItem(STORAGE_STUDENT_PHONE, normPhone);
+      if (rememberDevice !== false && res.deviceToken) {
+        localStorage.setItem(STORAGE_STUDENT_DEVICE, res.deviceToken);
+      } else {
+        localStorage.removeItem(STORAGE_STUDENT_DEVICE);
+      }
+    } catch (e) {}
+
+    if ($('attStudentPinInput')) $('attStudentPinInput').value = '';
+    applyPortalData(res, true);
+    showScreen('parent');
+  }
+
+  async function unlockStudentWithToken(tokenPayload, silentFail) {
+    if (busy) return false;
+    busy = true;
+    const btn = $('attParentLoginSubmit');
+    const prevText = btn ? btn.textContent : 'View My Attendance & Marks';
+    if (btn && !silentFail) { btn.disabled = true; btn.textContent = 'Opening...'; }
+    showAlert($('attAuthAlert'), '', '');
+
+    const res = await apiPost({
+      action: 'load',
+      role: 'student',
+      deviceToken: tokenPayload.deviceToken || '',
+      inviteToken: tokenPayload.inviteToken || ''
+    });
+
+    busy = false;
+    if (btn) { btn.disabled = false; btn.textContent = prevText; }
+
+    if (!res || !res.ok) {
+      if (tokenPayload.deviceToken) {
+        try { localStorage.removeItem(STORAGE_STUDENT_DEVICE); } catch (e) {}
+      }
+      if (!silentFail) {
+        showAlert($('attAuthAlert'), 'error', (res && res.message) || 'Saved login expired. Please sign in with your Mobile Number and 4-digit PIN.');
+      }
+      return false;
+    }
+
+    activeCode = '';
+    unlockedRole = 'student';
+    activeDeviceToken = res.deviceToken || tokenPayload.deviceToken || '';
+    activeStudentSessionCreds = null;
+    try {
+      localStorage.removeItem(STORAGE_PARENT_CODE);
+      if (activeDeviceToken) localStorage.setItem(STORAGE_STUDENT_DEVICE, activeDeviceToken);
+      if (res.matchedPhone) localStorage.setItem(STORAGE_STUDENT_PHONE, res.matchedPhone);
+    } catch (e) {}
+
+    applyPortalData(res, true);
+    showScreen('parent');
+    return true;
+  }
+
+  if ($('attParentPhoneForm')) {
+    $('attParentPhoneForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const ph = $('attPhoneInput') ? $('attPhoneInput').value : '';
+      const pin = $('attStudentPinInput') ? $('attStudentPinInput').value : '';
+      const rem = $('attRememberDevice') ? $('attRememberDevice').checked : true;
+      unlockStudentWithPhonePin(ph, pin, rem);
+    });
+  }
+
   $('attAuthForm').addEventListener('submit', e => {
     e.preventDefault();
     const code = $('attCodeInput').value.trim();
@@ -1224,12 +1510,24 @@
 
   function lockPortal() {
     if (!confirmDiscardIfDirty('log out')) return;
-    localStorage.removeItem(STORAGE_PARENT_CODE);
-    localStorage.removeItem(STORAGE_TEACHER_PIN);
-    localStorage.removeItem(STORAGE_ADMIN_PIN);
+    let hasRememberedPhone = false;
+    try { hasRememberedPhone = Boolean(localStorage.getItem(STORAGE_STUDENT_DEVICE)); } catch (e) {}
+    if (unlockedRole === 'student' && hasRememberedPhone) {
+      if (!window.confirm('Log out and forget this remembered phone? (Next time you will sign in with your Mobile Number and 4-digit PIN.)')) {
+        return;
+      }
+    }
+    try {
+      localStorage.removeItem(STORAGE_PARENT_CODE);
+      localStorage.removeItem(STORAGE_STUDENT_DEVICE);
+      localStorage.removeItem(STORAGE_TEACHER_PIN);
+      localStorage.removeItem(STORAGE_ADMIN_PIN);
+    } catch (e) {}
     demoMode = false;
     $('attDemoBanner').hidden = true;
     activeCode = '';
+    activeDeviceToken = '';
+    activeStudentSessionCreds = null;
     unlockedRole = '';
     portalData = null;
     editingStudentId = '';
@@ -1237,6 +1535,7 @@
     resetMarksEditorState(tMkState);
     resetMarksEditorState(admMkState);
     $('attCodeInput').value = '';
+    if ($('attStudentPinInput')) $('attStudentPinInput').value = '';
     $('attHeaderActions').hidden = true;
     $('attAdminSection').hidden = true;
     $('attTeacherSection').hidden = true;
@@ -1249,14 +1548,28 @@
   $('attLockBtn').addEventListener('click', lockPortal);
 
   $('attRefreshBtn').addEventListener('click', async () => {
-    if (busy || (!activeCode && !demoMode)) return;
+    if (busy || (!activeCode && !activeDeviceToken && !activeStudentSessionCreds && !demoMode)) return;
     if (!confirmDiscardIfDirty('refresh from cloud')) return;
     tAttDirty = false;
     tMkState.dirty = false;
     admMkState.dirty = false;
     busy = true;
     $('attRefreshBtn').textContent = 'Syncing...';
-    const res = await apiPost({action: 'load', code: activeCode, role: unlockedRole});
+    let res;
+    if (unlockedRole === 'student') {
+      if (activeDeviceToken) {
+        res = await apiPost({action: 'load', role: 'student', deviceToken: activeDeviceToken});
+      } else if (activeStudentSessionCreds) {
+        res = await apiPost({
+          action: 'parent_login',
+          phone: activeStudentSessionCreds.phone,
+          pin: activeStudentSessionCreds.pin,
+          rememberDevice: false
+        });
+      }
+    } else {
+      res = await apiPost({action: 'load', code: activeCode, role: unlockedRole});
+    }
     busy = false;
     $('attRefreshBtn').textContent = 'Refresh';
     if (res && res.ok) applyPortalData(res, false);
@@ -1310,13 +1623,24 @@
       admClass = allCls[0] ? allCls[0].name : '';
     }
     if (initial || !activeCls.some(c => c.name === pClass)) {
-      pClass = activeCls.some(c => c.name === savedSel.className) ? savedSel.className : (activeCls[0] ? activeCls[0].name : '');
-      pSubject = '__ALL__';
-      pStudentId = '';
-      pProfileSub = '__ALL__';
+      if (data.scopedStudent && activeCls[0]) {
+        pClass = activeCls[0].name;
+        pSubject = '__ALL__';
+        pStudentId = activeCls[0].students[0] ? activeCls[0].students[0].id : '';
+        pProfileSub = '__ALL__';
+      } else {
+        pClass = activeCls.some(c => c.name === savedSel.className) ? savedSel.className : (activeCls[0] ? activeCls[0].name : '');
+        pSubject = '__ALL__';
+        pStudentId = '';
+        pProfileSub = '__ALL__';
+      }
     } else {
       const curParentCls = activeCls.find(c => c.name === pClass);
-      if (pStudentId && (!curParentCls || !curParentCls.students.some(s => s.id === pStudentId))) {
+      if (data.scopedStudent) {
+        if (!pStudentId || !curParentCls || !curParentCls.students.some(s => s.id === pStudentId)) {
+          pStudentId = (curParentCls && curParentCls.students[0]) ? curParentCls.students[0].id : '';
+        }
+      } else if (pStudentId && (!curParentCls || !curParentCls.students.some(s => s.id === pStudentId))) {
         pStudentId = '';
       }
     }
@@ -1404,7 +1728,7 @@
   function renderAdminView() {
     if (!portalData) return;
     if ($('admBackendUpgradeNotice')) {
-      $('admBackendUpgradeNotice').hidden = demoMode || (Number(portalData.apiVersion) >= 5);
+      $('admBackendUpgradeNotice').hidden = demoMode || (Number(portalData.apiVersion) >= 7);
     }
     document.querySelectorAll('#attAdminTabs [data-admin-tab]').forEach(b => {
       b.classList.toggle('is-active', b.dataset.adminTab === admTab);
@@ -1682,6 +2006,73 @@
     renderAdminBatchRoster(cObj);
   }
 
+  function buildStudentInviteUrl(stu) {
+    const base = portalBaseUrl();
+    const q = new URLSearchParams();
+    if (stu && stu.inviteToken) q.set('s', stu.inviteToken);
+    if (!demoMode && !GAS_URL_RE.test(String(cfg.ATTENDANCE_API_URL || '').trim())) {
+      const m = resolveEndpoint().match(GAS_URL_RE);
+      if (m && m[1]) q.set('sync', m[1]);
+    }
+    const qs = q.toString();
+    return base + (qs ? '?' + qs : '');
+  }
+
+  function buildStudentParentWhatsappMsg(stu, clsName) {
+    const phones = Array.isArray(stu.phones) ? stu.phones : [];
+    const pin = String(stu.pin || '').trim();
+    const manualUrl = buildManualUrl('parent');
+    const oneTapUrl = stu.inviteToken ? buildStudentInviteUrl(stu) : '';
+    const lines = [
+      'Ascend Coaching Institute — Private Student Attendance & Marks Portal',
+      'Student: ' + stu.name + (stu.idNo ? (' (' + stu.idNo + ')') : '') + (clsName ? (' · ' + clsName) : '')
+    ];
+    if (oneTapUrl) {
+      lines.push('', '1-Tap Direct Login (remembers your phone automatically):', oneTapUrl);
+    }
+    lines.push('', 'Or sign in anytime at ' + manualUrl);
+    if (phones.length) {
+      lines.push('Registered Mobile: ' + phones.map(formatPhoneDisplay).join(', '));
+    }
+    if (pin) {
+      lines.push('4-Digit Student PIN: ' + pin);
+    }
+    return lines.join('\n');
+  }
+
+  function buildStudentLoginCredentialsCell(stu, cObj) {
+    const td = el('td', 'col-left');
+    const phones = Array.isArray(stu.phones) ? stu.phones : [];
+    const topWrap = el('div', '');
+    topWrap.style.display = 'flex';
+    topWrap.style.alignItems = 'center';
+    topWrap.style.gap = '5px';
+    topWrap.style.flexWrap = 'wrap';
+
+    if (phones.length) {
+      phones.forEach(ph => {
+        topWrap.append(el('span', 'att-phone-chip', formatPhoneDisplay(ph)));
+      });
+    } else {
+      const addPhBtn = el('button', 'att-pending-pill', '+ Add Mobile');
+      addPhBtn.type = 'button';
+      addPhBtn.style.cursor = 'pointer';
+      addPhBtn.title = 'Click to add Parent / Student mobile number(s)';
+      addPhBtn.addEventListener('click', () => {
+        editingStudentId = stu.id;
+        focusPhonesOnOpenId = stu.id;
+        renderAdminBatchRoster(cObj);
+      });
+      topWrap.append(addPhBtn);
+    }
+
+    if (stu.pin) {
+      topWrap.append(el('span', 'att-pin-pill', 'PIN: ' + stu.pin));
+    }
+    td.append(topWrap);
+    return td;
+  }
+
   function renderAdminBatchRoster(cObj) {
     const allClasses = portalData.classes || [];
     const effectiveScope = (!cObj && admRosterScope === 'batch') ? 'all' : admRosterScope;
@@ -1704,11 +2095,14 @@
       (cObj.students || []).forEach(s => rawEntries.push({stu: s, cls: cObj}));
     }
 
+    const qDigits = admRosterQuery.replace(/\D+/g, '');
     const entries = rawEntries.filter(({stu, cls}) =>
       !admRosterQuery ||
       stu.name.toLowerCase().indexOf(admRosterQuery) !== -1 ||
       cls.name.toLowerCase().indexOf(admRosterQuery) !== -1 ||
-      String(stu.gradeLabel || '').toLowerCase().indexOf(admRosterQuery) !== -1
+      String(stu.idNo || '').toLowerCase().indexOf(admRosterQuery) !== -1 ||
+      String(stu.gradeLabel || '').toLowerCase().indexOf(admRosterQuery) !== -1 ||
+      (qDigits.length >= 3 && (stu.phones || []).some(p => p.indexOf(qDigits) !== -1))
     );
 
     const scopeLabel = effectiveScope === 'unassigned'
@@ -1738,10 +2132,10 @@
     hr.append(
       el('th', 'col-idx', '#'),
       el('th', 'col-name', 'Student Name'),
-      el('th', 'col-left', 'Class'),
-      el('th', 'col-left', 'Batch'),
+      el('th', 'col-left', 'Class / Batch'),
       el('th', 'col-left', (effectiveScope === 'batch' && cObj && isDailyOnlyBatch(cObj)) ? 'Mode / Opted Subjects' : 'Subjects / Mode'),
       el('th', 'col-left', 'Assigned Teacher(s)'),
+      el('th', 'col-left', 'Mobile(s) & 4-Digit PIN'),
       el('th', '', 'Actions')
     );
     thead.append(hr);
@@ -1750,14 +2144,26 @@
     entries.forEach(({stu, cls}, idx) => {
       const parsed = splitClassBatch(cls.name);
       const classLabel = cls.classGroup || parsed.classGroup || cls.name;
-      const batchLabel = (cls.batchName !== undefined ? cls.batchName : parsed.batchName) || '—';
+      const batchLabel = (cls.batchName !== undefined ? cls.batchName : parsed.batchName) || '';
       const pending = isStudentPendingAssignment(stu, cls);
 
       const tr = el('tr');
       const nameTd = el('td', 'col-name');
       nameTd.append(document.createTextNode(stu.name));
+      if (stu.idNo) {
+        nameTd.append(el('span', 'att-grade-tag', stu.idNo));
+      }
       if (stu.gradeLabel) {
         nameTd.append(el('span', 'att-grade-tag', stu.gradeLabel));
+      }
+
+      const clsTd = el('td', 'col-left');
+      clsTd.append(el('strong', '', classLabel));
+      if (batchLabel) {
+        const bSub = el('div', '', batchLabel);
+        bSub.style.fontSize = '11.5px';
+        bSub.style.color = '#666d7a';
+        clsTd.append(bSub);
       }
 
       const subTd = el('td', 'col-left');
@@ -1773,15 +2179,35 @@
       tr.append(
         el('td', 'col-idx', String(idx + 1).padStart(2, '0')),
         nameTd,
-        el('td', 'col-left', classLabel),
-        el('td', 'col-left', batchLabel),
+        clsTd,
         subTd,
-        buildStudentAssignedTeachersCell(stu, cls)
+        buildStudentAssignedTeachersCell(stu, cls),
+        buildStudentLoginCredentialsCell(stu, cObj)
       );
 
       const actTd = el('td');
       const actWrap = el('div', 'att-roster-actions');
-      const editLabel = editingStudentId === stu.id ? 'Close' : (pending ? 'Assign' : 'Assign / Edit');
+      const phones = Array.isArray(stu.phones) ? stu.phones : [];
+
+      if (!isUnassignedPoolBatch(cls)) {
+        if (phones.length && /^\d{10}$/.test(phones[0])) {
+          const waLink = document.createElement('a');
+          waLink.className = 'att-wa-btn';
+          waLink.href = 'https://wa.me/91' + phones[0] + '?text=' + encodeURIComponent(buildStudentParentWhatsappMsg(stu, cls.name));
+          waLink.target = '_blank';
+          waLink.rel = 'noopener';
+          waLink.textContent = 'WhatsApp';
+          waLink.title = 'Send private login link & PIN to ' + formatPhoneDisplay(phones[0]) + ' on WhatsApp';
+          actWrap.append(waLink);
+        } else if (stu.pin || stu.inviteToken) {
+          const cpBtn = el('button', 'att-sm-btn', 'Copy Login');
+          cpBtn.type = 'button';
+          cpBtn.addEventListener('click', ev => copyText(buildStudentParentWhatsappMsg(stu, cls.name), ev.currentTarget));
+          actWrap.append(cpBtn);
+        }
+      }
+
+      const editLabel = editingStudentId === stu.id ? 'Close' : (pending ? 'Assign' : 'Edit');
       const editBtn = el('button', pending && editingStudentId !== stu.id ? 'btn btn-primary att-compact-btn' : 'att-sm-btn', editLabel);
       editBtn.type = 'button';
       if (pending && editingStudentId !== stu.id) {
@@ -1829,7 +2255,7 @@
   function buildStudentEditBox(stu, currentClassObj) {
     const panel = el('div', 'att-stu-edit-box');
     const grid = el('div', 'att-controls-grid');
-    grid.style.gridTemplateColumns = '1.1fr 1.3fr 1fr';
+    grid.style.gridTemplateColumns = '1.15fr 1.3fr .85fr .75fr';
 
     const nameCtrl = el('div', 'att-control');
     const nameLbl = el('label', '', 'Student Name');
@@ -1847,16 +2273,66 @@
     });
     clsCtrl.append(clsLbl, clsSel);
 
+    const idNoCtrl = el('div', 'att-control');
+    idNoCtrl.append(el('label', '', 'Student ID No. (optional)'));
+    const idNoInp = document.createElement('input');
+    idNoInp.type = 'text';
+    idNoInp.maxLength = 28;
+    idNoInp.placeholder = 'e.g. ASC-26-1014';
+    idNoInp.value = stu.idNo || '';
+    idNoCtrl.append(idNoInp);
+
     const gradeCtrl = el('div', 'att-control');
-    const gradeLbl = el('label', '', "Student's Class / Board (optional)");
+    const gradeLbl = el('label', '', 'Class / Board Tag (opt.)');
     const gradeInp = document.createElement('input');
     gradeInp.type = 'text';
     gradeInp.maxLength = 60;
-    gradeInp.placeholder = 'e.g. ICSE Class 10 / CBSE Class 9';
+    gradeInp.placeholder = 'e.g. ICSE Class 10';
     gradeInp.value = stu.gradeLabel || '';
     gradeCtrl.append(gradeLbl, gradeInp);
 
-    grid.append(nameCtrl, clsCtrl, gradeCtrl);
+    grid.append(nameCtrl, clsCtrl, idNoCtrl, gradeCtrl);
+
+    // Private Parent & Student Login Row (1/2/3 Mobile Numbers + 4-Digit PIN + Device Reset)
+    const loginGrid = el('div', 'att-controls-grid');
+    loginGrid.style.gridTemplateColumns = '1.6fr .7fr auto';
+    loginGrid.style.marginTop = '10px';
+
+    const phonesCtrl = el('div', 'att-control');
+    phonesCtrl.append(el('label', '', 'Registered Mobile Number(s) — Parent, Student, Alternate (comma-separated)'));
+    const phonesInp = document.createElement('input');
+    phonesInp.type = 'text';
+    phonesInp.maxLength = 120;
+    phonesInp.placeholder = 'e.g. 9832803362, 7908482822';
+    phonesInp.value = Array.isArray(stu.phones) ? stu.phones.join(', ') : '';
+    phonesCtrl.append(phonesInp);
+
+    const pinCtrl = el('div', 'att-control');
+    pinCtrl.append(el('label', '', '4-Digit Student PIN'));
+    const pinInp = document.createElement('input');
+    pinInp.type = 'text';
+    pinInp.inputMode = 'numeric';
+    pinInp.maxLength = 8;
+    pinInp.placeholder = '4 digits';
+    pinInp.value = stu.pin || '';
+    pinCtrl.append(pinInp);
+
+    const resetPinWrap = el('div', 'att-control');
+    const resetPinBtn = el('button', 'att-sm-btn', 'New PIN & Reset Devices');
+    resetPinBtn.type = 'button';
+    resetPinBtn.style.height = '44px';
+    resetPinBtn.title = 'Generate a fresh 4-digit PIN and sign out any previously remembered phones for this student';
+    resetPinBtn.addEventListener('click', async () => {
+      if (!window.confirm('Generate a new 4-digit PIN for ' + stu.name + ' and sign out previously remembered phones?')) return;
+      await runAdminMutation({action: 'reset_student_pin', studentId: stu.id});
+    });
+    resetPinWrap.append(resetPinBtn);
+    loginGrid.append(phonesCtrl, pinCtrl, resetPinWrap);
+
+    if (focusPhonesOnOpenId === stu.id) {
+      focusPhonesOnOpenId = '';
+      setTimeout(() => phonesInp.focus(), 40);
+    }
 
     const optedCtrl = el('div', 'att-control');
     optedCtrl.style.marginTop = '10px';
@@ -1921,7 +2397,7 @@
       editingStudentId = '';
       renderAdminBatchRoster(currentClassObj);
     });
-    const saveBtn = el('button', 'btn btn-primary att-compact-btn', 'Save Assignment');
+    const saveBtn = el('button', 'btn btn-primary att-compact-btn', 'Save Student & Login Access');
     saveBtn.type = 'button';
     saveBtn.addEventListener('click', async () => {
       const targetObj = (portalData.classes || []).find(c => c.name === clsSel.value) || currentClassObj;
@@ -1931,13 +2407,22 @@
         clsSel.focus();
         return;
       }
+      const cleanPinVal = pinInp.value.replace(/\s+/g, '');
+      if (cleanPinVal && !/^\d{4,8}$/.test(cleanPinVal)) {
+        showAlert($('attAdminAlert'), 'error', 'Student PIN must be 4 to 8 digits (e.g. 4827).');
+        pinInp.focus();
+        return;
+      }
       const chosen = Array.from(subRow.querySelectorAll('input:checked')).map(i => i.value);
       const res = await runAdminMutation({
         action: 'update_student',
         studentId: stu.id,
+        idNo: idNoInp.value.trim(),
         name: nameInp.value,
         className: clsSel.value,
         subjects: chosen,
+        phones: parsePhoneList(phonesInp.value),
+        pin: cleanPinVal || undefined,
         gradeLabel: gradeInp.value.trim(),
         optedSubjects: optedInp.value.trim(),
         studentTeachers: chosenTeachers
@@ -1949,7 +2434,7 @@
     });
 
     btnRow.append(cancelBtn, saveBtn);
-    panel.append(grid, optedCtrl, subField, tchrField, btnRow);
+    panel.append(grid, loginGrid, optedCtrl, subField, tchrField, btnRow);
     return panel;
   }
 
@@ -2099,10 +2584,12 @@
     const studentTeachers = (dailyOnly && !unassignedPool && $('admAddStuTeacherRows'))
       ? readStudentTeachersPicker($('admAddStuTeacherRows'))
       : [];
+    const stuPhones = $('admStuPhones') ? parsePhoneList($('admStuPhones').value) : [];
     const res = await runAdminMutation({
       action: 'add_students',
       className: admClass,
       names: names,
+      phones: names.length === 1 ? stuPhones : undefined,
       subjects: subjects.length ? subjects : [DAILY_ATT_SUBJECT],
       gradeLabel: gradeLabel,
       optedSubjects: optedSubjects,
@@ -2110,6 +2597,7 @@
     });
     if (res && res.ok) {
       $('admStuNames').value = '';
+      if ($('admStuPhones')) $('admStuPhones').value = '';
       if ($('admStuGrade')) $('admStuGrade').value = '';
       if ($('admStuOptedSubs')) $('admStuOptedSubs').value = '';
       if ($('admAddStuTeacherRows')) buildStudentTeachersPicker($('admAddStuTeacherRows'), []);
@@ -2508,16 +2996,175 @@
     return base + (qs ? '?' + qs : '');
   }
 
+  function renderAdminStudentAccessDirectory() {
+    const listBox = $('admStudentAccessList');
+    const batchSel = $('admStuAccessBatchFilter');
+    const summaryEl = $('admStudentPinSummary');
+    if (!listBox) return;
+
+    const activeClasses = (portalData.classes || []).filter(c => !isUnassignedPoolBatch(c) && (c.students || []).length > 0);
+    const allEntries = [];
+    let withPhoneCount = 0;
+    let totalPhonesCount = 0;
+    activeClasses.forEach(c => {
+      (c.students || []).forEach(s => {
+        const phs = Array.isArray(s.phones) ? s.phones : [];
+        if (phs.length) {
+          withPhoneCount++;
+          totalPhonesCount += phs.length;
+        }
+        allEntries.push({stu: s, cls: c});
+      });
+    });
+
+    if (summaryEl) {
+      summaryEl.textContent = allEntries.length + ' Active Students · ' + withPhoneCount + ' with registered mobile numbers (' + totalPhonesCount + ' total Parent/Student/Alternate numbers active). Parents & students only ever see their own child\'s records.';
+    }
+
+    if (batchSel) {
+      batchSel.replaceChildren();
+      batchSel.append(new Option('All Active Batches (' + allEntries.length + ')', 'ALL', admStuAccessBatch === 'ALL', admStuAccessBatch === 'ALL'));
+      activeClasses.forEach(c => {
+        batchSel.append(new Option(c.name + ' (' + c.students.length + ')', c.name, admStuAccessBatch === c.name, admStuAccessBatch === c.name));
+      });
+      if (admStuAccessBatch !== 'ALL' && !activeClasses.some(c => c.name === admStuAccessBatch)) {
+        admStuAccessBatch = 'ALL';
+      }
+    }
+
+    const q = admStuAccessQuery;
+    const qDigits = q.replace(/\D+/g, '');
+    const filtered = allEntries.filter(({stu, cls}) => {
+      if (admStuAccessBatch !== 'ALL' && cls.name !== admStuAccessBatch) return false;
+      if (!q) return true;
+      return stu.name.toLowerCase().indexOf(q) !== -1 ||
+        cls.name.toLowerCase().indexOf(q) !== -1 ||
+        String(stu.idNo || '').toLowerCase().indexOf(q) !== -1 ||
+        String(stu.pin || '').indexOf(q) !== -1 ||
+        (qDigits.length >= 3 && (stu.phones || []).some(p => p.indexOf(qDigits) !== -1));
+    });
+
+    listBox.replaceChildren();
+    if (!filtered.length) {
+      listBox.append(el('div', 'att-empty', allEntries.length ? 'No students match this search.' : 'No active students enrolled yet.'));
+      return;
+    }
+
+    const wrap = el('div', 'att-table-wrap');
+    const tbl = el('table', 'att-table');
+    const thead = el('thead');
+    const hr = el('tr');
+    hr.append(
+      el('th', 'col-idx', '#'),
+      el('th', 'col-name', 'Student'),
+      el('th', 'col-left', 'Class / Batch'),
+      el('th', 'col-left', 'Registered Mobile Number(s)'),
+      el('th', '', '4-Digit PIN'),
+      el('th', '', 'Share Private Login')
+    );
+    thead.append(hr);
+
+    const tbody = el('tbody');
+    filtered.forEach(({stu, cls}, idx) => {
+      const tr = el('tr');
+      const nameTd = el('td', 'col-name');
+      nameTd.append(document.createTextNode(stu.name));
+      if (stu.idNo) nameTd.append(el('span', 'att-grade-tag', stu.idNo));
+
+      const phTd = el('td', 'col-left');
+      const phones = Array.isArray(stu.phones) ? stu.phones : [];
+      if (phones.length) {
+        const phWrap = el('div', '');
+        phWrap.style.display = 'flex';
+        phWrap.style.gap = '5px';
+        phWrap.style.flexWrap = 'wrap';
+        phones.forEach(p => phWrap.append(el('span', 'att-phone-chip', formatPhoneDisplay(p))));
+        phTd.append(phWrap);
+      } else {
+        const editJump = el('button', 'att-pending-pill', '+ Add Mobile in Tab 1');
+        editJump.type = 'button';
+        editJump.style.cursor = 'pointer';
+        editJump.addEventListener('click', () => {
+          admTab = 'students';
+          admProgFilter = 'ALL';
+          admClass = cls.name;
+          admRosterScope = 'batch';
+          editingStudentId = stu.id;
+          focusPhonesOnOpenId = stu.id;
+          renderAdminView();
+        });
+        phTd.append(editJump);
+      }
+
+      const pinTd = el('td');
+      pinTd.append(stu.pin ? el('span', 'att-pin-pill', stu.pin) : el('span', 'badge-na', '—'));
+
+      const shareTd = el('td');
+      const sBtns = el('div', 'att-roster-actions');
+      if (phones.length && /^\d{10}$/.test(phones[0])) {
+        const waA = document.createElement('a');
+        waA.className = 'att-wa-btn';
+        waA.href = 'https://wa.me/91' + phones[0] + '?text=' + encodeURIComponent(buildStudentParentWhatsappMsg(stu, cls.name));
+        waA.target = '_blank';
+        waA.rel = 'noopener';
+        waA.textContent = 'Send WhatsApp';
+        sBtns.append(waA);
+      }
+      if (stu.inviteToken) {
+        const lnkB = el('button', 'att-sm-btn', 'Copy 1-Tap Link');
+        lnkB.type = 'button';
+        lnkB.addEventListener('click', ev => copyText(buildStudentInviteUrl(stu), ev.currentTarget));
+        sBtns.append(lnkB);
+      }
+      const msgB = el('button', 'att-sm-btn', 'Copy Msg');
+      msgB.type = 'button';
+      msgB.addEventListener('click', ev => copyText(buildStudentParentWhatsappMsg(stu, cls.name), ev.currentTarget));
+      sBtns.append(msgB);
+      shareTd.append(sBtns);
+
+      tr.append(
+        el('td', 'col-idx', String(idx + 1).padStart(2, '0')),
+        nameTd,
+        el('td', 'col-left', cls.name),
+        phTd,
+        pinTd,
+        shareTd
+      );
+      tbody.append(tr);
+    });
+    tbl.append(thead, tbody);
+    wrap.append(tbl);
+    listBox.append(wrap);
+  }
+
+  if ($('admStuAccessBatchFilter')) {
+    $('admStuAccessBatchFilter').addEventListener('change', e => {
+      admStuAccessBatch = e.target.value;
+      renderAdminStudentAccessDirectory();
+    });
+  }
+  if ($('admStuAccessSearch')) {
+    $('admStuAccessSearch').addEventListener('input', e => {
+      admStuAccessQuery = e.target.value.trim().toLowerCase();
+      renderAdminStudentAccessDirectory();
+    });
+  }
+  if ($('admPrintStudentPinsBtn')) {
+    $('admPrintStudentPinsBtn').addEventListener('click', () => window.print());
+  }
+
   function renderAdminCodes() {
-    const ac = portalData.adminConfig || {parentCode: '', teacherPin: ''};
+    const ac = portalData.adminConfig || {parentCode: 'WCC2627', teacherPin: ''};
     $('admPreviewShareWarn').hidden = !demoMode;
-    $('shareParentCodeDisplay').textContent = 'Code: ' + ac.parentCode;
-    $('shareParentUrlDisplay').textContent = buildShareUrl('parent', ac.parentCode || '');
+    if ($('shareParentCodeDisplay')) $('shareParentCodeDisplay').textContent = 'Code: ' + ac.parentCode;
+    if ($('shareParentUrlDisplay')) $('shareParentUrlDisplay').textContent = buildShareUrl('parent', ac.parentCode || '');
     $('shareTeacherPinDisplay').textContent = 'Code: ' + ac.teacherPin;
     $('shareTeacherUrlDisplay').textContent = buildShareUrl('teacher', ac.teacherPin || '');
-    $('admParentCode').value = ac.parentCode;
+    if ($('admParentCode')) $('admParentCode').value = ac.parentCode || 'WCC2627';
     $('admTeacherPin').value = ac.teacherPin;
     $('admNewAdminPin').value = '';
+
+    renderAdminStudentAccessDirectory();
 
     const pBox = $('admPersonalTeacherLinks');
     if (pBox) {
@@ -2563,20 +3210,24 @@
     copyText(msg, e.currentTarget);
   });
 
-  $('copyParentLinkBtn').addEventListener('click', e => {
-    const ac = portalData.adminConfig || {};
-    copyText(buildShareUrl('parent', ac.parentCode || ''), e.currentTarget);
-  });
+  if ($('copyParentLinkBtn')) {
+    $('copyParentLinkBtn').addEventListener('click', e => {
+      const ac = portalData.adminConfig || {};
+      copyText(buildShareUrl('parent', ac.parentCode || ''), e.currentTarget);
+    });
+  }
 
-  $('copyParentMsgBtn').addEventListener('click', e => {
-    const ac = portalData.adminConfig || {};
-    const oneTap = buildShareUrl('parent', ac.parentCode || '');
-    const manual = buildManualUrl('parent');
-    const msg = 'Ascend Coaching Institute — Student Attendance Portal\n' +
-      '1-Tap Direct Link: ' + oneTap + '\n' +
-      '(Or open ' + manual + ' and enter Access Code: ' + (ac.parentCode || '') + ')';
-    copyText(msg, e.currentTarget);
-  });
+  if ($('copyParentMsgBtn')) {
+    $('copyParentMsgBtn').addEventListener('click', e => {
+      const ac = portalData.adminConfig || {};
+      const oneTap = buildShareUrl('parent', ac.parentCode || '');
+      const manual = buildManualUrl('parent');
+      const msg = 'Ascend Coaching Institute — Student Attendance Portal\n' +
+        '1-Tap Direct Link: ' + oneTap + '\n' +
+        '(Or open ' + manual + ' and enter Access Code: ' + (ac.parentCode || '') + ')';
+      copyText(msg, e.currentTarget);
+    });
+  }
 
   $('adminCodesForm').addEventListener('submit', async e => {
     e.preventDefault();
@@ -4667,12 +5318,71 @@
       b.classList.toggle('is-active', b.dataset.tab === pTab);
     });
 
+    const isPrivateStudent = Boolean(portalData.scopedStudent);
+    const classes = activeClassesForTeaching();
+
+    // STRICT PRIVATE STUDENT/PARENT VIEW: Never show batch-wide selector or other students!
+    if (isPrivateStudent) {
+      if ($('attParentControlsCard')) $('attParentControlsCard').hidden = true;
+      $('attTableCard').hidden = true;
+
+      const myEntries = [];
+      classes.forEach(c => {
+        (c.students || []).forEach(s => myEntries.push({stu: s, cls: c}));
+      });
+
+      if (!myEntries.length) {
+        if ($('attScopedSiblingCard')) $('attScopedSiblingCard').hidden = true;
+        $('attStudentProfileWrap').hidden = false;
+        $('attStudentProfileWrap').replaceChildren(el('div', 'att-card', 'Your attendance and marks records will appear here once classes are scheduled.'));
+        return;
+      }
+
+      let chosen = myEntries.find(x => x.stu.id === pStudentId) || myEntries[0];
+      pStudentId = chosen.stu.id;
+      pClass = chosen.cls.name;
+
+      $('attParentHeading').textContent = pTab === 'marks'
+        ? ('Test Marks — ' + chosen.stu.name)
+        : ('Attendance & Progress — ' + chosen.stu.name);
+      $('attParentSubheading').textContent = 'Private student portal — showing attendance, subjects, and test marks exclusively for ' + chosen.stu.name + '.';
+
+      const sibCard = $('attScopedSiblingCard');
+      const sibPills = $('attScopedSiblingPills');
+      if (sibCard && sibPills) {
+        sibPills.replaceChildren();
+        if (myEntries.length > 1) {
+          sibCard.hidden = false;
+          myEntries.forEach(entry => {
+            const active = entry.stu.id === pStudentId;
+            const b = el('button', 'att-pill' + (active ? ' is-active' : ''), entry.stu.name + ' (' + entry.cls.name + ')');
+            b.type = 'button';
+            b.addEventListener('click', () => {
+              pStudentId = entry.stu.id;
+              pClass = entry.cls.name;
+              pProfileSub = '__ALL__';
+              renderParentView();
+            });
+            sibPills.append(b);
+          });
+        } else {
+          sibCard.hidden = true;
+        }
+      }
+
+      $('attStudentProfileWrap').hidden = false;
+      renderStudentCompleteProfile(chosen.cls, chosen.stu);
+      return;
+    }
+
+    if ($('attScopedSiblingCard')) $('attScopedSiblingCard').hidden = true;
+    if ($('attParentControlsCard')) $('attParentControlsCard').hidden = false;
+
     $('attParentHeading').textContent = pTab === 'marks' ? 'Subject-Wise Test Marks' : 'Student Attendance';
     $('attParentSubheading').textContent = pTab === 'marks'
       ? 'Track subject-wise test scores and remarks across the batch or for an individual student.'
       : 'Track subject-wise summary and date-wise daily attendance records.';
 
-    const classes = activeClassesForTeaching();
     const clsSel = $('attParentClassSelect');
     const stuSel = $('attParentStudentSelect');
     const subjPills = $('attSubjectPills');
@@ -4779,30 +5489,39 @@
     const mkAvgPct = mkMax > 0 ? Math.round((mkObt / mkMax) * 100) : null;
     const overallPct = totalHeld > 0 ? Math.round((totalPres / totalHeld) * 100) : null;
 
-    // 1. Summary Card
+    const isPrivateStudent = Boolean(portalData && portalData.scopedStudent);
     const dailyOnly = isDailyOnlyBatch(cObj);
     const headCard = el('div', 'att-card');
     const topRow = el('div', 'att-profile-top');
     const infoLeft = el('div');
     const profileSubtitle = dailyOnly
-      ? [cObj.name, stu.gradeLabel || '', 'Daily Attendance (1-to-1)', stu.optedSubjects ? ('Opted: ' + stu.optedSubjects) : ''].filter(Boolean).join(' · ')
-      : [cObj.name, stu.gradeLabel || '', 'Enrolled in: ' + stuSubjects.join(', ')].filter(Boolean).join(' · ');
+      ? [stu.idNo ? ('ID: ' + stu.idNo) : '', cObj.name, stu.gradeLabel || '', 'Daily Attendance (1-to-1)', stu.optedSubjects ? ('Opted: ' + stu.optedSubjects) : ''].filter(Boolean).join(' · ')
+      : [stu.idNo ? ('ID: ' + stu.idNo) : '', cObj.name, stu.gradeLabel || '', 'Enrolled in: ' + stuSubjects.join(', ')].filter(Boolean).join(' · ');
     infoLeft.append(
-      el('span', 'eyebrow', 'INDIVIDUAL STUDENT RECORD'),
+      el('span', 'eyebrow', isPrivateStudent ? 'PRIVATE STUDENT REPORT CARD' : 'INDIVIDUAL STUDENT RECORD'),
       el('h2', 'att-profile-name', stu.name),
       el('div', 'att-profile-sub', profileSubtitle)
     );
     const rightBtns = el('div', 'att-btn-group');
-    const backBtn = el('button', 'att-sm-btn', '← Back to Full Batch');
-    backBtn.type = 'button';
-    backBtn.addEventListener('click', () => {
-      pStudentId = '';
-      renderParentView();
-    });
+    if (isPrivateStudent) {
+      let remembered = false;
+      try { remembered = Boolean(localStorage.getItem(STORAGE_STUDENT_DEVICE)); } catch (e) {}
+      if (remembered) {
+        rightBtns.append(el('span', 'att-device-pill', '✓ Phone Remembered'));
+      }
+    } else {
+      const backBtn = el('button', 'att-sm-btn', '← Back to Full Batch');
+      backBtn.type = 'button';
+      backBtn.addEventListener('click', () => {
+        pStudentId = '';
+        renderParentView();
+      });
+      rightBtns.append(backBtn);
+    }
     const printBtn = el('button', 'att-sm-btn', 'Print Report');
     printBtn.type = 'button';
     printBtn.addEventListener('click', () => window.print());
-    rightBtns.append(backBtn, printBtn);
+    rightBtns.append(printBtn);
     topRow.append(infoLeft, rightBtns);
 
     let stuFacultyBar = null;
@@ -4853,6 +5572,14 @@
       el('strong', '', mkAvgPct !== null ? mkAvgPct + '%' : (stuMarks.length ? stuMarks.length + ' Test(s)' : '—')),
       el('small', '', stuMarks.length ? (stuMarks.length + (stuMarks.length === 1 ? ' test posted' : ' tests posted')) : 'No test marks posted yet')
     );
+    if (stuMarks.length) {
+      s4.style.cursor = 'pointer';
+      s4.title = 'Tap to view test marks';
+      s4.addEventListener('click', () => {
+        pTab = pTab === 'marks' ? 'attendance' : 'marks';
+        renderParentView();
+      });
+    }
     statGrid.append(s1, s2, s3, s4);
     if (stuFacultyBar) headCard.append(topRow, stuFacultyBar, statGrid);
     else headCard.append(topRow, statGrid);
@@ -5382,17 +6109,26 @@
   }
 
   // -------------------------------------------------------------------------
-  // Initial Boot
+  // Initial Boot (Supports 1-Tap Personal Student Links & Automatic Device Recognition!)
   // -------------------------------------------------------------------------
   renderAuthCard();
-  if (urlCode && hasLiveEndpoint()) {
+  if (urlStudentInvite && hasLiveEndpoint()) {
+    unlockStudentWithToken({inviteToken: urlStudentInvite}, false);
+  } else if (urlCode && hasLiveEndpoint()) {
     unlockWithCode(urlCode, authRole, false);
   } else if (hasLiveEndpoint()) {
-    if (authRole === 'admin' && localStorage.getItem(STORAGE_ADMIN_PIN)) unlockWithCode(localStorage.getItem(STORAGE_ADMIN_PIN), 'admin', true);
-    else if (authRole === 'teacher' && (localStorage.getItem(STORAGE_TEACHER_PIN) || localStorage.getItem(STORAGE_ADMIN_PIN))) unlockWithCode(localStorage.getItem(STORAGE_TEACHER_PIN) || localStorage.getItem(STORAGE_ADMIN_PIN), 'teacher', true);
-    else if (authRole === 'parent') {
-      const saved = localStorage.getItem(STORAGE_ADMIN_PIN) || localStorage.getItem(STORAGE_TEACHER_PIN) || localStorage.getItem(STORAGE_PARENT_CODE);
-      if (saved) unlockWithCode(saved, 'parent', true);
+    if (authRole === 'admin' && localStorage.getItem(STORAGE_ADMIN_PIN)) {
+      unlockWithCode(localStorage.getItem(STORAGE_ADMIN_PIN), 'admin', true);
+    } else if (authRole === 'teacher' && (localStorage.getItem(STORAGE_TEACHER_PIN) || localStorage.getItem(STORAGE_ADMIN_PIN))) {
+      unlockWithCode(localStorage.getItem(STORAGE_TEACHER_PIN) || localStorage.getItem(STORAGE_ADMIN_PIN), 'teacher', true);
+    } else if (authRole === 'parent') {
+      const savedDeviceTok = localStorage.getItem(STORAGE_STUDENT_DEVICE);
+      if (savedDeviceTok) {
+        unlockStudentWithToken({deviceToken: savedDeviceTok}, true);
+      } else {
+        const staffSaved = localStorage.getItem(STORAGE_ADMIN_PIN) || localStorage.getItem(STORAGE_TEACHER_PIN);
+        if (staffSaved) unlockWithCode(staffSaved, 'parent', true);
+      }
     }
   }
 })();

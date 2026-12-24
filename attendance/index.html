@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#ef1c24">
   <link rel="icon" type="image/png" href="../assets/favicon.png">
   <link rel="stylesheet" href="../styles.css">
-  <link rel="stylesheet" href="attendance.css?v=10">
+  <link rel="stylesheet" href="attendance.css?v=11">
 </head>
 <body data-page="attendance">
 <header class="site-header att-header">
@@ -42,12 +42,36 @@
     <!-- 1. Login / First-Time Admin Setup Card -->
     <section class="att-auth-wrap" id="attAuthSection">
       <div class="att-auth-card">
-        <span class="eyebrow" id="attAuthEyebrow">STUDENT ATTENDANCE</span>
-        <h1 id="attAuthTitle">Attendance Portal</h1>
+        <span class="eyebrow" id="attAuthEyebrow">STUDENT &amp; PARENT PORTAL</span>
+        <h1 id="attAuthTitle">Student Attendance &amp; Marks</h1>
+        <p class="att-auth-sub" id="attAuthSubtitle">Sign in with your registered mobile number (Parent or Student) and 4-digit PIN.</p>
         <div id="attAuthAlert" hidden></div>
 
-        <!-- Standard Single-Code Login Form -->
-        <form id="attAuthForm" autocomplete="off">
+        <!-- Private Per-Student Phone + 4-Digit PIN + Device Recognition Form -->
+        <form id="attParentPhoneForm" autocomplete="on">
+          <label class="att-field">
+            <span>Registered Mobile Number (Parent or Student)</span>
+            <input type="tel" id="attPhoneInput" required maxlength="18" inputmode="numeric" autocomplete="tel" placeholder="e.g. 98328 03362">
+          </label>
+          <label class="att-field">
+            <span>4-Digit Student PIN</span>
+            <div class="att-pw-wrap">
+              <input type="password" id="attStudentPinInput" required minlength="4" maxlength="8" inputmode="numeric" autocomplete="current-password" placeholder="Enter 4-digit PIN">
+              <button class="att-pw-toggle" type="button" id="attToggleStuPinBtn" aria-label="Show or hide PIN">Show</button>
+            </div>
+          </label>
+          <label class="att-remember-row">
+            <input type="checkbox" id="attRememberDevice" checked>
+            <span>Remember this phone (open directly next time)</span>
+          </label>
+          <button class="btn btn-primary att-auth-submit" type="submit" id="attParentLoginSubmit">View My Attendance &amp; Marks</button>
+          <div class="att-auth-help" id="attNeedPinBox">
+            Need your 4-digit PIN? <a id="attAskPinWhatsappLink" href="https://wa.me/917797898999?text=Hello%20Ascend%20Coaching%20Institute%2C%20please%20share%20my%204-digit%20Student%20Portal%20PIN." target="_blank" rel="noopener">Request on WhatsApp &rarr;</a>
+          </div>
+        </form>
+
+        <!-- Teacher / Admin Single-Code Login Form -->
+        <form id="attAuthForm" autocomplete="off" hidden>
           <label class="att-field">
             <span id="attAuthLabel">Access Code</span>
             <div class="att-pw-wrap">
@@ -55,7 +79,7 @@
               <button class="att-pw-toggle" type="button" id="attTogglePwBtn" aria-label="Show or hide code">Show</button>
             </div>
           </label>
-          <button class="btn btn-primary att-auth-submit" type="submit" id="attAuthSubmit">View Attendance</button>
+          <button class="btn btn-primary att-auth-submit" type="submit" id="attAuthSubmit">Sign In</button>
         </form>
 
         <!-- First-Time Admin Activation Form (shown automatically once cloud URL is connected & uninitialized) -->
@@ -92,7 +116,7 @@
         </div>
 
         <div class="att-auth-switch" id="attRoleSwitchBar">
-          <button class="att-link-btn" type="button" data-auth-role="parent" id="roleParentLink">Parent View</button>
+          <button class="att-link-btn" type="button" data-auth-role="parent" id="roleParentLink">Student / Parent</button>
           <button class="att-link-btn" type="button" data-auth-role="teacher" id="roleTeacherLink">Teacher Login</button>
           <button class="att-link-btn" type="button" data-auth-role="admin" id="roleAdminLink">Admin Login</button>
         </div>
@@ -117,8 +141,8 @@
 
       <div id="attAdminAlert" hidden></div>
       <div id="admBackendUpgradeNotice" class="att-alert warn" hidden>
-        <b>30-Second Cloud Backend Update Needed for 7-Digit Teacher Codes &amp; Auto Teacher Attendance:</b>
-        Open an Incognito window signed only into <code>ascendgangtok@gmail.com</code> &rarr; <b>script.google.com</b> &rarr; open your Attendance project &rarr; paste the updated <code>Code.gs</code> &rarr; Save &rarr; <b>Deploy &rarr; Manage deployments &rarr; Edit (pencil) &rarr; Version: New version &rarr; Deploy</b>. (Keeps your exact same URL &amp; Admin PIN, and automatically loads all 38 students + 10 personal teacher codes!)
+        <b>30-Second Cloud Backend Update Needed to Activate Private Student Phone + 4-Digit PIN Login (All 41 Students):</b>
+        Open an Incognito window signed only into <code>ascendgangtok@gmail.com</code> &rarr; <b>script.google.com</b> &rarr; open your Attendance project &rarr; paste the updated <code>Code.gs</code> (v7) &rarr; Save &rarr; <b>Deploy &rarr; Manage deployments &rarr; Edit (pencil) &rarr; Version: New version &rarr; Deploy</b>. (Keeps your exact same URL, Admin PIN, and all live attendance &amp; marks intact while activating all 41 students' phone numbers &amp; private 4-digit PINs!)
       </div>
 
       <!-- Admin Tab 1 (DEFAULT): Students & Classes / Batches -->
@@ -214,7 +238,11 @@
             </div>
             <label class="att-field">
               <span>Write Student Name(s) — type one name, or paste an entire batch list (one student per line):</span>
-              <textarea id="admStuNames" rows="4" required placeholder="Aarav Sharma&#10;Pema Bhutia&#10;Rohan Rai&#10;Dichen Sherpa"></textarea>
+              <textarea id="admStuNames" rows="3" required placeholder="Aarav Sharma&#10;Pema Bhutia"></textarea>
+            </label>
+            <label class="att-field">
+              <span>Registered Mobile Number(s) for Parent / Student Login (optional — comma-separated when adding a single student; a unique 4-digit PIN is generated automatically):</span>
+              <input type="text" id="admStuPhones" maxlength="120" placeholder="e.g. 9832803362, 7908482822">
             </label>
             <div class="att-row-between">
               <span class="att-help-line">Tip: Numbers like "1. Aarav Sharma" are cleaned automatically when pasted.</span>
@@ -314,6 +342,23 @@
           <b>Important:</b> You are currently in Local Browser Preview. Connect your 1-time Google Web App <code>/exec</code> URL first so links shared on WhatsApp work on Teachers' and Parents' phones.
         </div>
 
+        <div class="att-card" id="admStudentAccessCard">
+          <div class="att-row-between" style="margin-bottom:10px">
+            <div>
+              <h2 class="att-sec-title" style="margin:0">Private Student &amp; Parent Login Directory (Phone Numbers + 4-Digit PINs)</h2>
+              <p class="att-help-line" id="admStudentPinSummary">Each parent or student logs in with any of their registered 10-digit mobile numbers + 4-digit PIN (or 1-Tap Personal WhatsApp Link) and sees <b>only their own child's</b> attendance and marks.</p>
+            </div>
+            <div class="att-btn-group">
+              <select id="admStuAccessBatchFilter" aria-label="Filter by batch" style="height:36px;padding:0 10px;border:1px solid #d4d6da;border-radius:8px;font-size:12.5px;font-weight:700"></select>
+              <div class="att-search">
+                <input type="search" id="admStuAccessSearch" placeholder="Search student or phone..." aria-label="Search student or phone">
+              </div>
+              <button class="att-sm-btn" type="button" id="admPrintStudentPinsBtn">Print PIN Directory</button>
+            </div>
+          </div>
+          <div id="admStudentAccessList"></div>
+        </div>
+
         <div class="att-card">
           <h2 class="att-sec-title">Individual Teacher 7-Digit Codes &amp; 1-Tap WhatsApp Links</h2>
           <p class="att-help-line" style="margin-top:-8px;margin-bottom:12px">Send each teacher their personal link — opens straight to their students for attendance, test marks, and student list edits.</p>
@@ -321,20 +366,7 @@
         </div>
 
         <div class="att-card">
-          <h2 class="att-sec-title">Parent Link &amp; Master Coordinator Link</h2>
-
-          <div class="att-share-row">
-            <div class="att-share-info">
-              <span class="att-tag">PARENTS &amp; STUDENTS (VIEW ATTENDANCE &amp; MARKS)</span>
-              <strong id="shareParentCodeDisplay">—</strong>
-              <small id="shareParentUrlDisplay">https://ascendgangtok.com/attendance</small>
-            </div>
-            <div class="att-share-btns">
-              <button class="att-sm-btn" type="button" id="copyParentLinkBtn">Copy 1-Tap Parent Link</button>
-              <button class="btn btn-primary att-compact-btn" type="button" id="copyParentMsgBtn">Copy Parent WhatsApp Message</button>
-            </div>
-          </div>
-
+          <h2 class="att-sec-title">Master Coordinator Link</h2>
           <div class="att-share-row">
             <div class="att-share-info">
               <span class="att-tag is-red">COORDINATOR / ALL-BATCHES TEACHER CODE (INCLUDING ONE-TO-ONE)</span>
@@ -349,21 +381,18 @@
         </div>
 
         <div class="att-card">
-          <h2 class="att-sec-title">Change Access Codes</h2>
-          <form id="adminCodesForm" class="att-controls-grid">
+          <h2 class="att-sec-title">Change Coordinator &amp; Admin Codes</h2>
+          <form id="adminCodesForm" class="att-controls-grid" style="grid-template-columns:1fr 1fr auto">
+            <input type="hidden" id="admParentCode" value="WCC2627">
             <div class="att-control">
-              <label for="admParentCode">Parent &amp; Student Code</label>
-              <input type="text" id="admParentCode" required minlength="4" maxlength="48" autocapitalize="characters" spellcheck="false">
-            </div>
-            <div class="att-control">
-              <label for="admTeacherPin">Teacher Code</label>
+              <label for="admTeacherPin">Master Coordinator Code</label>
               <input type="text" id="admTeacherPin" required minlength="4" maxlength="48" autocapitalize="characters" spellcheck="false">
             </div>
             <div class="att-control">
               <label for="admNewAdminPin">New Admin PIN (leave blank to keep)</label>
               <input type="text" id="admNewAdminPin" maxlength="48" autocapitalize="off" spellcheck="false" placeholder="Unchanged">
             </div>
-            <div style="grid-column:1/-1;display:flex;justify-content:flex-end">
+            <div style="display:flex;justify-content:flex-end">
               <button class="btn btn-primary att-compact-btn" type="submit">Update Codes</button>
             </div>
           </form>
@@ -692,8 +721,16 @@
 
       <div id="attParentAlert" hidden></div>
 
-      <!-- Clean, Simple Filter Card (Class/Batch + Student Selector + Quick Search) -->
-      <div class="att-card att-parent-controls">
+      <!-- Sibling Switcher (shown ONLY when 2 siblings share the exact same registered family mobile & PIN) -->
+      <div class="att-card att-active-class-card" id="attScopedSiblingCard" hidden>
+        <div class="att-active-class-inner">
+          <span class="att-faculty-strip-label">Your Children:</span>
+          <div class="att-pill-row" id="attScopedSiblingPills"></div>
+        </div>
+      </div>
+
+      <!-- Clean, Simple Filter Card (Admin/Coordinator Preview Only — Hidden for Private Parent/Student Login!) -->
+      <div class="att-card att-parent-controls" id="attParentControlsCard">
         <div class="att-parent-filter-grid">
           <div class="att-control">
             <label for="attParentClassSelect">1. Class &amp; Batch</label>
@@ -744,7 +781,7 @@
   </div>
 </footer>
 
-<script src="attendance-config.js?v=10"></script>
-<script src="attendance.js?v=10"></script>
+<script src="attendance-config.js?v=11"></script>
+<script src="attendance.js?v=11"></script>
 </body>
 </html>
