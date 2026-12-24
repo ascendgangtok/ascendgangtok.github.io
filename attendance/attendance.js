@@ -16,6 +16,7 @@
   const STORAGE_PARENT_CODE = 'ascend_att_parent_code';
   const STORAGE_STUDENT_DEVICE = 'ascend_att_student_device_v1';
   const STORAGE_STUDENT_PHONE = 'ascend_att_student_phone_v1';
+  const STORAGE_LOCAL_NOTES = 'ascend_att_student_notes_v1';
   const STORAGE_TEACHER_PIN = 'ascend_att_teacher_pin';
   const STORAGE_ADMIN_PIN = 'ascend_att_admin_pin';
   const STORAGE_LAST_SEL = 'ascend_att_last_selection';
@@ -1814,11 +1815,38 @@
     return location.origin + location.pathname.replace(/index\.html$/, '');
   }
 
+  function loadLocalStudentNotes(stuId) {
+    try {
+      const all = JSON.parse(localStorage.getItem(STORAGE_LOCAL_NOTES) || '{}');
+      return Array.isArray(all[stuId]) ? all[stuId] : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function saveLocalStudentNote(stuId, entry) {
+    try {
+      const all = JSON.parse(localStorage.getItem(STORAGE_LOCAL_NOTES) || '{}');
+      const list = Array.isArray(all[stuId]) ? all[stuId] : [];
+      list.unshift(entry);
+      all[stuId] = list.slice(0, 10);
+      localStorage.setItem(STORAGE_LOCAL_NOTES, JSON.stringify(all));
+    } catch (e) {}
+  }
+
+  function hasCloudFeedbackSupport() {
+    return demoMode || Boolean(portalData && Number(portalData.apiVersion) >= 8);
+  }
+
   function updateAdminFeedbackBadge() {
+    const tabBtn = $('admFeedbackTabBtn');
     const badge = $('admFeedbackBadge');
+    const cloudSupported = hasCloudFeedbackSupport();
+    if (tabBtn) tabBtn.hidden = !cloudSupported;
+    if (!cloudSupported && admTab === 'feedback') admTab = 'students';
     if (!badge) return;
     const list = (portalData && Array.isArray(portalData.feedbacks)) ? portalData.feedbacks : [];
-    const unreadCnt = list.filter(f => f.status === 'unread').length;
+    const unreadCnt = cloudSupported ? list.filter(f => f.status === 'unread').length : 0;
     badge.textContent = String(unreadCnt);
     badge.hidden = unreadCnt === 0;
   }
@@ -6144,6 +6172,7 @@
         pFbCategory = tp.label;
         ta.placeholder = tp.placeholder;
         topicsRow.querySelectorAll('.att-fb-chip').forEach(c => c.classList.toggle('is-active', c.textContent === tp.label));
+        updateSecondaryHref();
       });
       topicsRow.append(chip);
     });
@@ -6159,7 +6188,7 @@
     ta.value = pFbDraft;
     ta.addEventListener('input', () => {
       pFbDraft = ta.value;
-      updateWaHref();
+      updateSecondaryHref();
     });
 
     const alertBox = el('div', '');
@@ -6167,31 +6196,56 @@
     alertBox.hidden = true;
     alertBox.style.marginTop = '12px';
 
+    const cloudFeedback = hasCloudFeedbackSupport();
     const actions = el('div', 'att-fb-actions');
-    const waLink = document.createElement('a');
-    waLink.className = 'att-link-btn';
-    waLink.id = 'attFeedbackWhatsappLink';
-    waLink.target = '_blank';
-    waLink.rel = 'noopener';
-    waLink.textContent = 'Or send on WhatsApp \u2192';
+    const secondaryLink = document.createElement('a');
+    secondaryLink.className = 'att-link-btn';
+    secondaryLink.id = 'attFeedbackWhatsappLink';
+    secondaryLink.target = '_blank';
+    secondaryLink.rel = 'noopener';
 
-    function buildFeedbackWaUrl() {
+    function buildFeedbackWaUrl(customMsg) {
+      const bodyText = (customMsg !== undefined ? customMsg : pFbDraft).trim();
       const textLines = [
-        'Ascend Student Portal — ' + pFbCategory + ' (' + pFbSender + ')',
-        'Student: ' + stu.name + (stu.idNo ? (' (' + stu.idNo + ')') : '') + ' · ' + cObj.name,
-        pFbDraft.trim() ? ('\n' + pFbDraft.trim()) : ''
+        '*Ascend Student Portal — ' + pFbCategory + '*',
+        'Student: ' + stu.name + (stu.idNo ? (' (' + stu.idNo + ')') : ''),
+        'Batch: ' + cObj.name,
+        'From: ' + pFbSender,
+        bodyText ? ('\n' + bodyText) : ''
       ].filter(Boolean);
       return 'https://wa.me/917797898999?text=' + encodeURIComponent(textLines.join('\n'));
     }
-    function updateWaHref() {
-      waLink.href = buildFeedbackWaUrl();
-    }
-    updateWaHref();
 
-    const submitBtn = el('button', 'btn btn-primary att-compact-btn', 'Send Message');
+    function buildFeedbackMailUrl(customMsg) {
+      const bodyText = (customMsg !== undefined ? customMsg : pFbDraft).trim();
+      const subj = 'Ascend Portal ' + pFbCategory + ' — ' + stu.name + (stu.idNo ? (' (' + stu.idNo + ')') : '');
+      const bodyLines = [
+        'Student: ' + stu.name + (stu.idNo ? (' (' + stu.idNo + ')') : ''),
+        'Batch: ' + cObj.name,
+        'From: ' + pFbSender,
+        'Topic: ' + pFbCategory,
+        '',
+        bodyText
+      ];
+      return 'mailto:ascendgangtok@gmail.com?subject=' + encodeURIComponent(subj) + '&body=' + encodeURIComponent(bodyLines.join('\n'));
+    }
+
+    function updateSecondaryHref() {
+      if (cloudFeedback) {
+        secondaryLink.textContent = 'Or send on WhatsApp \u2192';
+        secondaryLink.href = buildFeedbackWaUrl();
+      } else {
+        secondaryLink.textContent = 'Or send by Email \u2192';
+        secondaryLink.href = buildFeedbackMailUrl();
+        secondaryLink.removeAttribute('target');
+      }
+    }
+    updateSecondaryHref();
+
+    const submitBtn = el('button', 'btn btn-primary att-compact-btn', cloudFeedback ? 'Send Message' : 'Send on WhatsApp');
     submitBtn.type = 'submit';
     submitBtn.id = 'attStudentFeedbackSubmit';
-    actions.append(waLink, submitBtn);
+    actions.append(secondaryLink, submitBtn);
 
     form.append(ta, actions, alertBox);
     form.addEventListener('submit', async ev => {
@@ -6204,12 +6258,22 @@
         return;
       }
 
-      // Graceful WhatsApp fallback if live Google Apps Script is still on v7 before Code.gs v8 paste
-      if (!demoMode && portalData && Number(portalData.apiVersion) < 8) {
-        window.open(buildFeedbackWaUrl(), '_blank', 'noopener');
+      // Direct zero-Code.gs-edit WhatsApp delivery when running on live Code.gs v7!
+      if (!cloudFeedback) {
+        const waUrl = buildFeedbackWaUrl(msg);
+        saveLocalStudentNote(stu.id, {
+          studentId: stu.id,
+          category: pFbCategory,
+          senderRole: pFbSender,
+          message: msg,
+          date: currentTodayIso(),
+          createdAt: humanDate(currentTodayIso())
+        });
+        window.open(waUrl, '_blank', 'noopener');
         pFbDraft = '';
-        ta.value = '';
-        showAlert(alertBox, 'ok', 'Opened WhatsApp to send your message directly to Ascend Office.');
+        renderStudentCompleteProfile(cObj, stu);
+        const freshAlert = $('attStudentFeedbackAlert');
+        if (freshAlert) showAlert(freshAlert, 'ok', 'Opened WhatsApp with your note pre-filled for Ascend Office.');
         return;
       }
 
@@ -6257,8 +6321,9 @@
 
     card.append(form);
 
-    // Show this student's own sent messages & any replies from Ascend
-    const myFeedbacks = ((portalData && portalData.feedbacks) || []).filter(f => f.studentId === stu.id);
+    // Show this student's own sent messages (cloud or local device history)
+    const cloudNotes = ((portalData && portalData.feedbacks) || []).filter(f => f.studentId === stu.id);
+    const myFeedbacks = cloudNotes.length ? cloudNotes : loadLocalStudentNotes(stu.id);
     if (myFeedbacks.length) {
       const hist = el('div', 'att-fb-history');
       hist.append(el('p', 'att-fb-history-title', 'Your Recent Messages (' + myFeedbacks.length + ')'));
