@@ -3836,21 +3836,15 @@
     const typedName = dom.testInp.value.trim();
     const dateVal = dom.dateInp.value || currentTodayIso();
 
-    // 1. Mode Banner & Primary Save Button Label
+    // 1. Mode Banner & Primary Save Button Label (Clean, Direct, No Emojis)
     dom.modeBanner.replaceChildren();
     if (st.mode === 'edit' && st.originalTestName) {
       dom.modeBanner.className = 'att-marks-mode-banner is-edit';
-      const titleB = el('b', '', '✏️ Updating Saved Test: "' + st.originalTestName + '"');
-      const desc = document.createTextNode(' — Saved marks are loaded below. Edit or add marks and press Update Test Marks.');
-      dom.modeBanner.append(titleB, desc);
+      dom.modeBanner.append(el('b', '', 'Updating Saved Test: "' + st.originalTestName + '"'));
       dom.saveBtn.textContent = 'Update Test Marks';
     } else {
       dom.modeBanner.className = 'att-marks-mode-banner is-new';
-      const titleB = el('b', '', tests.length ? '➕ Creating a Brand-New Test' : '➕ Enter First Test / Exam Marks');
-      const descText = tests.length
-        ? ' — Fill details for a new test below (or tap a saved test above to update it instead).'
-        : ' — Enter Test Name & Total Marks, then fill Marks Obtained below.';
-      dom.modeBanner.append(titleB, document.createTextNode(descText));
+      dom.modeBanner.append(el('b', '', tests.length ? 'Creating a Brand-New Test' : 'Enter New Test Marks'));
       dom.saveBtn.textContent = 'Save New Test';
     }
 
@@ -3859,13 +3853,11 @@
       if (st.dirty) {
         dom.dirtyBadge.hidden = false;
         dom.dirtyBadge.className = 'att-state-pill is-dirty';
-        dom.dirtyBadge.textContent = st.mode === 'edit'
-          ? '● Unsaved edits — tap Update Test Marks'
-          : '● Unsaved new test — tap Save New Test';
+        dom.dirtyBadge.textContent = 'Unsaved changes';
       } else if (st.mode === 'edit' && st.originalTestName) {
         dom.dirtyBadge.hidden = false;
         dom.dirtyBadge.className = 'att-state-pill is-saved';
-        dom.dirtyBadge.textContent = '✓ Saved test loaded';
+        dom.dirtyBadge.textContent = 'Saved';
       } else {
         dom.dirtyBadge.hidden = true;
         dom.dirtyBadge.textContent = '';
@@ -3933,13 +3925,10 @@
 
       if (collidingTest) {
         dom.collisionBox.hidden = false;
-        dom.collisionBox.append(el('span', '', '⚠️ ' + collisionReason));
+        dom.collisionBox.append(el('span', '', collisionReason));
         if (st.mode === 'new') {
-          const loadBtn = el('button', 'btn btn-primary att-compact-btn', 'Load & Update "' + collidingTest.testName + '" Instead');
+          const loadBtn = el('button', 'btn btn-primary att-compact-btn', 'Load "' + collidingTest.testName + '"');
           loadBtn.type = 'button';
-          loadBtn.style.minHeight = '34px';
-          loadBtn.style.padding = '0 13px';
-          loadBtn.style.fontSize = '12px';
           loadBtn.addEventListener('click', () => {
             loadTestIntoMarksDom(dom, collidingTest);
             renderMarksEditorPanel(dom, cObj, subject, viewerTeacher);
@@ -4058,7 +4047,7 @@
       if (tests.length > 0) {
         dom.pickerSection.hidden = false;
         if (dom.pickerLabel) {
-          dom.pickerLabel.textContent = '1. Select Saved Test to Update (' + tests.length + ') — or Tap + Create New Test';
+          dom.pickerLabel.textContent = 'Saved Tests (' + tests.length + ')';
         }
         tests.forEach(t => {
           const isCurrent = st.mode === 'edit' && st.selectedKey === t.key;
@@ -4141,8 +4130,8 @@
     head.append(
       el('span', '', '#'),
       el('span', '', 'Student Name'),
-      el('span', '', 'Marks Obtained (or AB)'),
-      el('span', '', 'Remark (Optional)')
+      el('span', '', 'Marks'),
+      el('span', '', 'Remark')
     );
     box.append(head);
 
@@ -4823,7 +4812,7 @@
     card.hidden = false;
     if (pairs.length === 1) {
       const p = pairs[0];
-      if (lblEl) lblEl.textContent = 'Assigned Class:';
+      if (lblEl) lblEl.hidden = true;
       const badge = el('div', 'att-single-class-badge');
       const titleText = p.dailyOnly ? p.className : (p.className + ' · ' + p.subject);
       badge.append(
@@ -4834,7 +4823,10 @@
       return;
     }
 
-    if (lblEl) lblEl.textContent = 'Switch Class (' + pairs.length + '):';
+    if (lblEl) {
+      lblEl.hidden = false;
+      lblEl.textContent = 'Class:';
+    }
     pairs.forEach(p => {
       const active = p.className === tClass && p.subject === tSubject;
       const shortCls = p.className.replace(' · Winter Crash Course', '');
@@ -4857,18 +4849,7 @@
   }
 
   function teacherTabSubheadingText(me) {
-    if (tTab === 'marks') {
-      return 'Update an existing test in-place or add a new test.';
-    }
-    if (tTab === 'students') {
-      return 'Manage students enrolled in your assigned subject.';
-    }
-    if (tTab === 'mylog') {
-      return 'Logged automatically each time you save daily class attendance.';
-    }
-    return me
-      ? ((me.subjectsText ? (me.subjectsText + ' · ') : '') + 'Tap P (Present) or A (Absent), then press Save Attendance.')
-      : 'Tap P (Present) or A (Absent) — all start P by default — then press Save Attendance.';
+    return me && me.subjectsText ? ('Subject: ' + me.subjectsText) : '';
   }
 
   function renderTeacherView() {
@@ -4880,9 +4861,11 @@
     if (me) {
       $('attTeacherHeading').textContent = formatTeacherLabel(me);
     } else {
-      $('attTeacherHeading').textContent = 'Mark Attendance & Test Marks';
+      $('attTeacherHeading').textContent = 'Attendance & Test Marks';
     }
-    $('attTeacherSubheading').textContent = teacherTabSubheadingText(me);
+    const subText = teacherTabSubheadingText(me);
+    $('attTeacherSubheading').textContent = subText;
+    $('attTeacherSubheading').hidden = !subText;
 
     const hasMyLog = Boolean(me) || unlockedRole === 'admin';
     if ($('tMyLogTabBtn')) $('tMyLogTabBtn').hidden = !hasMyLog;
@@ -4940,7 +4923,7 @@
     }
     bar.hidden = false;
     const todayIso = currentTodayIso();
-    bar.append(el('span', 'att-quick-dates-label', 'Quick Date:'));
+    bar.append(el('span', 'att-quick-dates-label', 'Date:'));
     dates.forEach(iso => {
       const active = iso === tDate;
       const saved = isAttendanceDateSavedForViewer(iso, cObj, subject, me);
@@ -5270,7 +5253,7 @@
     }
     renderMarksEditorPanel(dom, cObj, tSubject, me);
     if ($('tMarksCardSub')) {
-      $('tMarksCardSub').hidden = Boolean($('tTestPickerSection') && !$('tTestPickerSection').hidden);
+      $('tMarksCardSub').hidden = true;
     }
   }
 
