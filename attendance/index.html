@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#ef1c24">
   <link rel="icon" type="image/png" href="../assets/favicon.png">
   <link rel="stylesheet" href="../styles.css">
-  <link rel="stylesheet" href="attendance.css?v=9">
+  <link rel="stylesheet" href="attendance.css?v=10">
 </head>
 <body data-page="attendance">
 <header class="site-header att-header">
@@ -25,7 +25,7 @@
         <button class="att-sm-btn" type="button" data-screen="parent" id="navParentBtn">Parent View</button>
       </div>
       <button class="att-sm-btn" type="button" id="attRefreshBtn">Refresh</button>
-      <button class="att-sm-btn" type="button" id="attLockBtn">Lock</button>
+      <button class="att-sm-btn" type="button" id="attLockBtn">Log Out</button>
     </div>
   </div>
 </header>
@@ -395,36 +395,76 @@
         </div>
       </div>
 
-      <!-- Admin Tab 4: Test Marks -->
+      <!-- Admin Tab 5: Test Marks -->
       <div id="adminTabMarks" hidden>
         <div class="att-card">
-          <h2 class="att-sec-title">Post Subject Test Marks</h2>
-          <div class="att-controls-grid" style="grid-template-columns:repeat(5,minmax(0,1fr))">
+          <div class="att-row-between" style="margin-bottom:12px">
+            <div>
+              <h2 class="att-sec-title" style="margin:0">Enter / Update Subject Test Marks</h2>
+              <p class="att-help-line">Select an existing test below to update its marks in-place, or tap <b>+ Create New Test</b> to add a new test.</p>
+            </div>
+          </div>
+
+          <div class="att-controls-grid" style="grid-template-columns:1.25fr 1fr;margin-bottom:14px">
             <div class="att-control">
               <label for="admMkClass">Class / Batch</label>
               <select id="admMkClass"></select>
             </div>
-            <div class="att-control">
+            <div class="att-control" id="admMkSubjectWrap">
               <label for="admMkSubject">Subject</label>
               <select id="admMkSubject"></select>
             </div>
+          </div>
+
+          <!-- Step 1: Prominent Saved Test Picker vs + Create New Test -->
+          <div class="att-test-picker-box" id="admTestPickerSection">
+            <div class="att-test-picker-head">
+              <span class="att-step-kicker" id="admTestPickerLabel">1. Select Saved Test to Update — or Create a New Test</span>
+            </div>
+            <div class="att-saved-tests-grid" id="admExistingTestsBar"></div>
+          </div>
+
+          <div id="admMarksModeBanner" class="att-marks-mode-banner"></div>
+
+          <!-- Step 2: Test Details (Test Name FIRST, Total Marks SECOND, Date THIRD) -->
+          <div class="att-controls-grid att-marks-meta-grid" style="margin-top:12px">
             <div class="att-control">
-              <label for="admMkTest">Test Name</label>
-              <input type="text" id="admMkTest" maxlength="60" placeholder="Unit Test 1">
+              <label for="admMkTest">Test / Exam Name</label>
+              <input type="text" id="admMkTest" maxlength="60" placeholder="e.g. Unit Test 1">
             </div>
             <div class="att-control">
-              <label for="admMkMax">Max Marks</label>
-              <input type="text" id="admMkMax" maxlength="12" placeholder="20">
+              <label for="admMkMax">Total Marks</label>
+              <input type="number" id="admMkMax" min="1" max="1000" step="any" placeholder="e.g. 20">
             </div>
             <div class="att-control">
-              <label for="admMkDate">Date</label>
+              <label for="admMkDate">Date of Test / Exam</label>
               <input type="date" id="admMkDate">
             </div>
           </div>
-          <div id="admExistingTestsBar" class="att-existing-tests" hidden></div>
-          <div id="admMarksEntryList" style="margin-top:16px"></div>
-          <div style="margin-top:14px;display:flex;justify-content:flex-end">
-            <button class="btn btn-primary att-compact-btn" type="button" id="admSaveMarksBtn">Save Test Marks</button>
+          <div id="admTestPresetsBar" class="att-presets-bar" hidden></div>
+          <div id="admMarksCollisionNotice" class="att-collision-box" hidden></div>
+
+          <!-- Step 3: Live Summary & Student Marks List -->
+          <div class="att-teacher-bar att-marks-toolbar" id="admMarksToolbar" hidden>
+            <div class="att-counts" id="admMarksSummaryCounts"></div>
+            <div class="att-marks-toolbar-right">
+              <span id="admMarksDirtyBadge" class="att-state-pill" hidden></span>
+              <button class="att-link-btn att-rem-toggle-btn" type="button" id="admToggleRemarksBtn">+ Add Remarks</button>
+            </div>
+          </div>
+
+          <div id="admMarksEntryList" style="margin-top:12px"></div>
+
+          <div id="admMergeTestBox" class="att-merge-box" hidden></div>
+
+          <div class="att-save-bar">
+            <div class="att-btn-group">
+              <button class="att-sm-btn" type="button" id="admDeleteTestBtn" style="color:#c8161d;border-color:#efc2c4" hidden>Delete Test</button>
+              <button class="att-sm-btn" type="button" id="admMergeTestOpenBtn" hidden>Merge Duplicate into Another Test...</button>
+            </div>
+            <div class="att-save-actions">
+              <button class="btn btn-primary" type="button" id="admSaveMarksBtn">Save Test Marks</button>
+            </div>
           </div>
           <div id="admMarksSaveAlert" class="att-below-save-alert" hidden></div>
         </div>
@@ -433,15 +473,15 @@
 
     <!-- 3. Teacher Portal (Scoped Personal Login: Attendance + Auto Teacher Attendance + Marks + Manage Students) -->
     <section id="attTeacherSection" hidden>
-      <div class="att-topbar">
+      <div class="att-topbar att-teacher-topbar">
         <div class="att-title-block">
           <span class="eyebrow" id="attTeacherSession">FACULTY PORTAL · SESSION 2026–27</span>
           <h1 id="attTeacherHeading">Mark Attendance</h1>
-          <p class="att-help-line" id="attTeacherSubheading">Tap P (Present) or A (Absent) for each student — all start P by default — then press Save Attendance.</p>
+          <p class="att-help-line" id="attTeacherSubheading">Tap P (Present) or A (Absent) for each student, then press Save Attendance.</p>
         </div>
-        <div class="att-mode-tabs" id="attTeacherTabs">
+        <div class="att-mode-tabs att-teacher-tabs" id="attTeacherTabs">
           <button class="att-mode-tab is-active" type="button" data-teacher-tab="attendance">1. Attendance</button>
-          <button class="att-mode-tab" type="button" data-teacher-tab="marks">2. Marks</button>
+          <button class="att-mode-tab" type="button" data-teacher-tab="marks">2. Test Marks</button>
           <button class="att-mode-tab" type="button" data-teacher-tab="students">3. Students</button>
           <button class="att-mode-tab" type="button" data-teacher-tab="mylog" id="tMyLogTabBtn">4. My Classes</button>
         </div>
@@ -449,10 +489,10 @@
 
       <div id="attTeacherAlert" hidden></div>
 
-      <!-- Shared Quick Class & Subject Switcher (1-tap pills when teacher has 2+ classes/subjects) -->
-      <div class="att-card" id="tQuickSwitchCard" style="padding:14px 20px;margin-bottom:16px" hidden>
-        <div class="att-row-between">
-          <span class="att-faculty-strip-label">Your Assigned Classes:</span>
+      <!-- Unified Active Class & Subject Bar (1-tap pills when teacher has 2+ classes, or clean active badge for 1 class) -->
+      <div class="att-card att-active-class-card" id="tQuickSwitchCard" hidden>
+        <div class="att-active-class-inner">
+          <span class="att-faculty-strip-label" id="tQuickSwitchLabel">Your Class:</span>
           <div class="att-pill-row" id="tQuickAssignPills"></div>
         </div>
       </div>
@@ -461,11 +501,11 @@
       <div id="tTabAttendance">
         <div class="att-card">
           <div class="att-controls-grid is-four" id="attTeacherControlsGrid">
-            <div class="att-control">
-              <label for="attMarkDate">Date</label>
+            <div class="att-control" id="attMarkDateWrap">
+              <label for="attMarkDate">Attendance Date</label>
               <input type="date" id="attMarkDate">
             </div>
-            <div class="att-control">
+            <div class="att-control" id="attMarkClassWrap">
               <label for="attMarkClass">Class / Batch</label>
               <select id="attMarkClass"></select>
             </div>
@@ -479,14 +519,16 @@
             </div>
           </div>
 
+          <div class="att-quick-dates" id="attQuickDateBar" hidden></div>
+
           <div id="attMarkHolidayNotice" style="margin-top:14px" hidden></div>
 
           <div id="attMarkRollWrap">
             <div class="att-teacher-bar">
               <div class="att-counts" id="attMarkCounts"></div>
-              <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
                 <span class="att-pa-key"><b>P</b> = Present &nbsp;·&nbsp; <b>A</b> = Absent</span>
-                <span id="attSavedState" style="font-size:12px;font-weight:800;color:#117a43"></span>
+                <span id="attSavedState" class="att-state-pill"></span>
                 <button class="att-link-btn" type="button" id="attResetPresentBtn" hidden>Mark All P</button>
               </div>
             </div>
@@ -505,19 +547,19 @@
         </div>
       </div>
 
-      <!-- Teacher Tab 2: Update Subject Test / Exam Marks (Date, Total Marks, Marks Obtained) -->
+      <!-- Teacher Tab 2: Update Subject Test / Exam Marks (Foolproof Update Existing vs + New Test) -->
       <div id="tTabMarks" hidden>
         <div class="att-card">
           <div class="att-row-between" style="margin-bottom:12px">
             <div>
-              <h2 class="att-sec-title" style="margin:0">Enter / Update Test &amp; Exam Marks</h2>
-              <p class="att-help-line">Select the exam date, enter Total Marks, and fill Marks Obtained for each student (type AB if absent).</p>
+              <h2 class="att-sec-title" style="margin:0" id="tMarksCardHeading">Test &amp; Exam Marks</h2>
+              <p class="att-help-line" id="tMarksCardSub">Tap an existing saved test below to update marks, or tap <b>+ Create New Test</b> to add a new exam.</p>
             </div>
-            <button class="att-sm-btn" type="button" id="tNewTestClearBtn">+ New Test</button>
           </div>
 
-          <div class="att-controls-grid is-five" id="tMarksControlsGrid">
-            <div class="att-control">
+          <!-- Coordinator-only Class/Subject Selectors (Hidden automatically for Personal 7-Digit Teacher Logins!) -->
+          <div class="att-controls-grid" id="tMarksCoordControls" style="grid-template-columns:1.25fr 1fr;margin-bottom:14px">
+            <div class="att-control" id="tMkClassWrap">
               <label for="tMkClass">Class / Batch</label>
               <select id="tMkClass"></select>
             </div>
@@ -525,27 +567,62 @@
               <label for="tMkSubject">Subject</label>
               <select id="tMkSubject"></select>
             </div>
+          </div>
+
+          <!-- Step 1: Prominent Saved Test Selector vs + Create New Test -->
+          <div class="att-test-picker-box" id="tTestPickerSection">
+            <div class="att-test-picker-head">
+              <span class="att-step-kicker" id="tTestPickerLabel">1. Choose Saved Test to Update — or Create a New Test</span>
+            </div>
+            <div class="att-saved-tests-grid" id="tExistingTestsBar"></div>
+          </div>
+
+          <!-- Explicit Mode Banner (Updating Existing Test vs Creating New Test) -->
+          <div id="tMarksModeBanner" class="att-marks-mode-banner"></div>
+
+          <!-- Step 2: Test Metadata (Test Name FIRST, Total Marks SECOND, Date THIRD) -->
+          <div class="att-controls-grid att-marks-meta-grid" id="tMarksControlsGrid" style="margin-top:12px">
             <div class="att-control">
-              <label for="tMkDate">Date of Test / Exam</label>
-              <input type="date" id="tMkDate">
+              <label for="tMkTest">Test / Exam Name</label>
+              <input type="text" id="tMkTest" maxlength="60" placeholder="e.g. Unit Test 1">
             </div>
             <div class="att-control">
               <label for="tMkMax">Total Marks</label>
               <input type="number" id="tMkMax" min="1" max="1000" step="any" placeholder="e.g. 20">
             </div>
             <div class="att-control">
-              <label for="tMkTest">Test / Exam Name</label>
-              <input type="text" id="tMkTest" maxlength="60" placeholder="e.g. Weekly Test 1">
+              <label for="tMkDate">Date of Test / Exam</label>
+              <input type="date" id="tMkDate">
             </div>
           </div>
 
-          <div id="tExistingTestsBar" class="att-existing-tests" hidden></div>
-          <div id="tMarksEntryList" style="margin-top:16px"></div>
+          <!-- Quick 1-Tap Name Suggestions (shown in + Create New Test mode) -->
+          <div id="tTestPresetsBar" class="att-presets-bar" hidden></div>
+
+          <!-- Duplicate Test Name Collision Guard (shown if new test name matches a saved test) -->
+          <div id="tMarksCollisionNotice" class="att-collision-box" hidden></div>
+
+          <!-- Step 3: Live Marks Summary & Mobile Remarks Toggle -->
+          <div class="att-teacher-bar att-marks-toolbar" id="tMarksToolbar" hidden>
+            <div class="att-counts" id="tMarksSummaryCounts"></div>
+            <div class="att-marks-toolbar-right">
+              <span id="tMarksDirtyBadge" class="att-state-pill" hidden></span>
+              <button class="att-link-btn att-rem-toggle-btn" type="button" id="tToggleRemarksBtn">+ Add Remarks</button>
+            </div>
+          </div>
+
+          <div id="tMarksEntryList" style="margin-top:12px"></div>
+
+          <!-- Inline Duplicate Test Merger (shown when Merge button clicked) -->
+          <div id="tMergeTestBox" class="att-merge-box" hidden></div>
 
           <div class="att-save-bar">
-            <span class="att-help-line" id="tMarksHelperHint">Leave a student's box blank if they did not take this test, or write AB if absent.</span>
+            <div class="att-btn-group">
+              <button class="att-sm-btn" type="button" id="tDeleteTestBtn" style="color:#c8161d;border-color:#efc2c4" hidden>Delete Test</button>
+              <button class="att-sm-btn" type="button" id="tMergeTestOpenBtn" hidden>Merge Duplicate into Another Test...</button>
+              <span class="att-help-line" id="tMarksHelperHint">Tap <b>AB</b> for absent students, or leave blank if not taken.</span>
+            </div>
             <div class="att-save-actions">
-              <button class="att-sm-btn" type="button" id="tDeleteTestBtn" style="color:#c8161d;border-color:#efc2c4" hidden>Delete This Test</button>
               <button class="btn btn-primary" type="button" id="tSaveMarksBtn">Save Marks</button>
             </div>
           </div>
@@ -555,6 +632,13 @@
 
       <!-- Teacher Tab 3: Add or Remove Students in Teacher's Subject List -->
       <div id="tTabStudents" hidden>
+        <div class="att-card">
+          <div class="att-row-between" style="margin-bottom:12px">
+            <h2 class="att-sec-title" id="tStuListHeading" style="margin:0">Enrolled Students</h2>
+          </div>
+          <div id="tStudentsRosterBox"></div>
+        </div>
+
         <div class="att-card">
           <h2 class="att-sec-title" id="tStuAddHeading">Add Student(s) to Subject List</h2>
           <form id="tAddStudentsForm">
@@ -573,18 +657,11 @@
               <textarea id="tStuNames" rows="3" required placeholder="Enter student name(s)..."></textarea>
             </label>
             <div class="att-row-between">
-              <span class="att-help-line">Added students appear immediately in your Attendance and Marks sheets.</span>
+              <span class="att-help-line">Added students appear immediately in your Attendance and Test Marks sheets.</span>
               <button class="btn btn-primary att-compact-btn" type="submit">+ Add Student(s)</button>
             </div>
             <div id="tStuSaveAlert" class="att-below-save-alert" hidden></div>
           </form>
-        </div>
-
-        <div class="att-card">
-          <div class="att-row-between" style="margin-bottom:12px">
-            <h2 class="att-sec-title" id="tStuListHeading" style="margin:0">Enrolled Students</h2>
-          </div>
-          <div id="tStudentsRosterBox"></div>
         </div>
       </div>
 
@@ -667,7 +744,7 @@
   </div>
 </footer>
 
-<script src="attendance-config.js?v=9"></script>
-<script src="attendance.js?v=9"></script>
+<script src="attendance-config.js?v=10"></script>
+<script src="attendance.js?v=10"></script>
 </body>
 </html>

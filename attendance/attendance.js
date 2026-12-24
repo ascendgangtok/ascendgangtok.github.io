@@ -98,6 +98,18 @@
   let pProfileSub = '__ALL__';
   let pSearch = '';
 
+  // Admin Marks Editor state
+  const admMkState = {
+    contextKey: '',
+    mode: 'edit',
+    selectedKey: '',
+    originalTestName: '',
+    originalTeacherId: '',
+    dirty: false,
+    showRemarks: false,
+    mergeOpen: false
+  };
+
   // Teacher state
   let tTab = 'attendance'; // 'attendance' | 'marks' | 'students' | 'mylog'
   let tDate = '';
@@ -105,7 +117,17 @@
   let tSubject = '';
   let tAbsentSet = new Set();
   let tHasSavedRecord = false;
-  let tLoadedExistingTest = '';
+  let tAttDirty = false;
+  const tMkState = {
+    contextKey: '',
+    mode: 'edit',
+    selectedKey: '',
+    originalTestName: '',
+    originalTeacherId: '',
+    dirty: false,
+    showRemarks: false,
+    mergeOpen: false
+  };
   let busy = false;
 
   const yearEl = $('attYear');
@@ -748,18 +770,46 @@
       return r;
     }
     if (act === 'save_marks') {
-      const tName = String(payload.testName || '').trim() || ('Test (' + payload.date + ')');
-      db.marks = db.marks.filter(m => !(m.className === payload.className && m.subject === payload.subject && m.testName.toLowerCase() === tName.toLowerCase()));
+      const origName = String(payload.originalTestName || '').trim();
+      const mergeFrom = String(payload.mergeFromTestName || '').trim();
+      const tName = String(payload.testName || '').trim() || origName || ('Test (' + payload.date + ')');
+      const tLower = tName.toLowerCase();
+      const origLower = origName.toLowerCase();
+      const mergeLower = mergeFrom.toLowerCase();
+      if (payload.createNew && !origLower && !payload.allowOverwrite) {
+        const clash = db.marks.find(m => m.className === payload.className && m.subject === payload.subject && m.testName.toLowerCase() === tLower);
+        if (clash) {
+          return {ok: false, error: 'duplicate_test', existingTestName: clash.testName, message: 'A test named "' + clash.testName + '" already exists. Tap that saved test above to update its marks.'};
+        }
+      }
+      if (origLower && origLower !== tLower && !mergeLower && !payload.allowOverwrite) {
+        const rClash = db.marks.find(m => m.className === payload.className && m.subject === payload.subject && m.testName.toLowerCase() === tLower);
+        if (rClash) {
+          return {ok: false, error: 'duplicate_test', existingTestName: rClash.testName, message: 'Another saved test is already named "' + rClash.testName + '".'};
+        }
+      }
+      const replaceSet = new Set([tLower]);
+      if (origLower) replaceSet.add(origLower);
+      if (mergeLower) replaceSet.add(mergeLower);
+      const wasExisting = Boolean(origLower) || db.marks.some(m => m.className === payload.className && m.subject === payload.subject && replaceSet.has(m.testName.toLowerCase()));
+      db.marks = db.marks.filter(m => !(m.className === payload.className && m.subject === payload.subject && replaceSet.has(m.testName.toLowerCase())));
+      let cnt = 0;
       (payload.entries || []).forEach(e => {
         const st = db.students.find(s => s.id === e.studentId);
-        if (st && String(e.score).trim() !== '') {
-          db.marks.push({date: payload.date, className: payload.className, subject: payload.subject, testName: tName, maxMarks: payload.maxMarks, studentId: st.id, studentName: st.name, score: e.score, remarks: e.remarks || ''});
+        let sc = String(e.score == null ? '' : e.score).trim();
+        if (st && sc !== '') {
+          if (/^(ab|absent)$/i.test(sc)) sc = 'AB';
+          db.marks.push({date: payload.date, className: payload.className, subject: payload.subject, testName: tName, maxMarks: payload.maxMarks, studentId: st.id, studentName: st.name, score: sc, remarks: e.remarks || '', teacherId: payload.teacherId || ''});
+          cnt++;
         }
       });
       saveDemoDb(db);
       const r = buildDemoState(db, unlockedRole || 'admin');
+      r.apiVersion = 6;
       r.savedTestName = tName;
-      r.notice = 'Saved test marks (' + tName + ').';
+      r.notice = mergeLower && mergeLower !== tLower
+        ? ('Merged duplicate test into "' + tName + '" (' + cnt + ' students).')
+        : (wasExisting ? ('Updated existing test "' + tName + '" — ' + cnt + ' students.') : ('Saved new test "' + tName + '" — ' + cnt + ' students.'));
       return r;
     }
     if (act === 'delete_test_marks') {
@@ -906,6 +956,41 @@
   // -------------------------------------------------------------------------
   // Date Helpers
   // -------------------------------------------------------------------------
+  function localTodayIso() {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return y + '-' + m + '-' + d;
+  }
+
+  function currentTodayIso() {
+    return (portalData && portalData.today) ? portalData.today : localTodayIso();
+  }
+
+  function stepIsoDateBack(iso) {
+    const p = parseIsoDate(iso);
+    if (!p) return iso;
+    const dt = new Date(Date.UTC(p.y, p.m - 1, p.d - 1));
+    return dt.getUTCFullYear() + '-' +
+      String(dt.getUTCMonth() + 1).padStart(2, '0') + '-' +
+      String(dt.getUTCDate()).padStart(2, '0');
+  }
+
+  function recentWorkingDates(cObj, maxCount) {
+    const out = [];
+    let cur = currentTodayIso();
+    let guard = 0;
+    while (out.length < (maxCount || 5) && guard < 30) {
+      if (!dateBlockReason(cur, cObj)) {
+        out.push(cur);
+      }
+      cur = stepIsoDateBack(cur);
+      guard++;
+    }
+    return out;
+  }
+
   function parseIsoDate(iso) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(String(iso || ''))) return null;
     const [y, m, d] = iso.split('-').map(Number);
@@ -1109,7 +1194,36 @@
     if (code) unlockWithCode(code, authRole, false);
   });
 
+  function resetMarksEditorState(st) {
+    st.contextKey = '';
+    st.mode = 'edit';
+    st.selectedKey = '';
+    st.originalTestName = '';
+    st.originalTeacherId = '';
+    st.dirty = false;
+    st.showRemarks = false;
+    st.mergeOpen = false;
+  }
+
+  function hasUnsavedPortalEdits() {
+    if (activeScreen === 'teacher') {
+      if (tTab === 'attendance' && tAttDirty) return 'attendance';
+      if (tTab === 'marks' && tMkState.dirty) return 'test marks';
+    }
+    if (activeScreen === 'admin' && admTab === 'marks' && admMkState.dirty) {
+      return 'test marks';
+    }
+    return '';
+  }
+
+  function confirmDiscardIfDirty(customActionText) {
+    const kind = hasUnsavedPortalEdits();
+    if (!kind) return true;
+    return window.confirm('You have unsaved ' + kind + ' changes. Discard them' + (customActionText ? (' and ' + customActionText) : '') + '?');
+  }
+
   function lockPortal() {
+    if (!confirmDiscardIfDirty('log out')) return;
     localStorage.removeItem(STORAGE_PARENT_CODE);
     localStorage.removeItem(STORAGE_TEACHER_PIN);
     localStorage.removeItem(STORAGE_ADMIN_PIN);
@@ -1119,6 +1233,9 @@
     unlockedRole = '';
     portalData = null;
     editingStudentId = '';
+    tAttDirty = false;
+    resetMarksEditorState(tMkState);
+    resetMarksEditorState(admMkState);
     $('attCodeInput').value = '';
     $('attHeaderActions').hidden = true;
     $('attAdminSection').hidden = true;
@@ -1133,6 +1250,10 @@
 
   $('attRefreshBtn').addEventListener('click', async () => {
     if (busy || (!activeCode && !demoMode)) return;
+    if (!confirmDiscardIfDirty('refresh from cloud')) return;
+    tAttDirty = false;
+    tMkState.dirty = false;
+    admMkState.dirty = false;
     busy = true;
     $('attRefreshBtn').textContent = 'Syncing...';
     const res = await apiPost({action: 'load', code: activeCode, role: unlockedRole});
@@ -1200,10 +1321,13 @@
       }
     }
     if (initial || !tDate) {
-      tDate = data.today || new Date().toISOString().slice(0, 10);
+      tDate = data.today || localTodayIso();
     }
     if (initial) {
       tTab = 'attendance';
+      tAttDirty = false;
+      resetMarksEditorState(tMkState);
+      resetMarksEditorState(admMkState);
     }
     if (initial || !teachCls.some(c => c.name === tClass)) {
       if (data.activeTeacher) {
@@ -2506,16 +2630,1072 @@
     }
   });
 
-  // Admin Tab 4: Marks
+  // -------------------------------------------------------------------------
+  // SHARED FOOLPROOF TEST MARKS EDITOR (Used by Teacher Tab 2 & Admin Tab 5)
+  // -------------------------------------------------------------------------
+  function makeMarksTestKey(testName, teacherId, dailyOnly) {
+    return String(testName || '').trim().toLowerCase() + '||' + (dailyOnly ? String(teacherId || '').trim() : '');
+  }
+
+  function collectSavedTestsForScope(cObj, subject, viewerTeacher) {
+    const dailyOnly = isDailyOnlyBatch(cObj);
+    const enrolled = ((cObj && cObj.students) || []).filter(s => (s.subjects || []).indexOf(subject) !== -1);
+    const enrolledIds = new Set(enrolled.map(s => s.id));
+    const byKey = new Map();
+
+    ((portalData && portalData.marks) || []).forEach(m => {
+      if (!cObj || m.className !== cObj.name || m.subject !== subject) return;
+      if (dailyOnly && viewerTeacher && m.teacherId && m.teacherId !== viewerTeacher.id) return;
+      const key = makeMarksTestKey(m.testName, m.teacherId, dailyOnly);
+      if (!byKey.has(key)) {
+        byKey.set(key, {
+          key: key,
+          testName: m.testName,
+          maxMarks: m.maxMarks || '',
+          date: m.date || '',
+          teacherId: m.teacherId || '',
+          gradedIds: new Set(),
+          byStudent: new Map()
+        });
+      }
+      const item = byKey.get(key);
+      if (!item.maxMarks && m.maxMarks) item.maxMarks = m.maxMarks;
+      if (!item.date && m.date) item.date = m.date;
+      if (!item.teacherId && m.teacherId) item.teacherId = m.teacherId;
+      if (enrolledIds.has(m.studentId)) {
+        item.byStudent.set(m.studentId, m);
+        if (String(m.score == null ? '' : m.score).trim() !== '') {
+          item.gradedIds.add(m.studentId);
+        }
+      }
+    });
+
+    const allTeachers = getTeachers();
+    const tests = Array.from(byKey.values()).map(item => {
+      const tObj = item.teacherId ? (allTeachers.find(t => t.id === item.teacherId) || null) : null;
+      const ownedByOtherCoTeacher = Boolean(!dailyOnly && viewerTeacher && item.teacherId && item.teacherId !== viewerTeacher.id);
+      return {
+        key: item.key,
+        testName: item.testName,
+        maxMarks: item.maxMarks,
+        date: item.date,
+        teacherId: item.teacherId,
+        teacherName: tObj ? tObj.name : '',
+        gradedCount: item.gradedIds.size,
+        enrolledCount: enrolled.length,
+        byStudent: item.byStudent,
+        ownedByOtherCoTeacher: ownedByOtherCoTeacher
+      };
+    });
+
+    tests.sort((a, b) => {
+      if (viewerTeacher && a.ownedByOtherCoTeacher !== b.ownedByOtherCoTeacher) {
+        return a.ownedByOtherCoTeacher ? 1 : -1;
+      }
+      return (b.date || '').localeCompare(a.date || '') || a.testName.localeCompare(b.testName);
+    });
+
+    return {tests, enrolled, dailyOnly};
+  }
+
+  function teacherSubSubjectHints(cObj, subject, viewerTeacher, enrolled) {
+    const hints = [];
+    if (!viewerTeacher || !cObj) return hints;
+    if (isDailyOnlyBatch(cObj)) {
+      (enrolled || []).forEach(stu => {
+        const raw = String(stu.myAssignedSubjects || '').trim();
+        raw.split(',').map(x => x.trim()).filter(Boolean).forEach(sub => {
+          if (hints.indexOf(sub) === -1) hints.push(sub);
+        });
+      });
+      if (!hints.length && viewerTeacher.subjectsText) {
+        viewerTeacher.subjectsText.split(/[,&]/).map(x => x.trim()).filter(Boolean).forEach(sub => {
+          if (hints.indexOf(sub) === -1) hints.push(sub);
+        });
+      }
+      return hints;
+    }
+    const assignHit = (viewerTeacher.assignments || []).find(a =>
+      matchesClassTarget(a.classMatch, cObj) &&
+      String(a.subject || '').trim().toLowerCase() === String(subject || '').trim().toLowerCase() &&
+      a.detail
+    );
+    if (assignHit && assignHit.detail) {
+      hints.push(assignHit.detail.trim());
+    }
+    return hints;
+  }
+
+  function nextUnusedTestName(basePrefix, existingNamesLower) {
+    for (let n = 1; n <= 50; n++) {
+      const candidate = basePrefix + ' ' + n;
+      if (!existingNamesLower.has(candidate.toLowerCase())) return candidate;
+    }
+    return basePrefix + ' 1';
+  }
+
+  function buildSuggestedTestNames(cObj, subject, viewerTeacher, tests, enrolled) {
+    const existingLower = new Set((tests || []).map(t => t.testName.toLowerCase()));
+    const out = [];
+    const hints = teacherSubSubjectHints(cObj, subject, viewerTeacher, enrolled);
+    hints.forEach(h => {
+      const shortH = h.replace(/Mathematics/i, 'Maths').replace(/Chemistry\s*&\s*Biology/i, 'Chem & Bio');
+      const cand = nextUnusedTestName(shortH + ' Test', existingLower);
+      if (out.indexOf(cand) === -1) out.push(cand);
+    });
+    ['Unit Test', 'Weekly Test', 'Chapter Test', 'Mock Test'].forEach(base => {
+      const prefix = (isDailyOnlyBatch(cObj) && hints.length === 1) ? (hints[0] + ' · ' + base) : base;
+      const cand = nextUnusedTestName(prefix, existingLower);
+      if (out.indexOf(cand) === -1) out.push(cand);
+    });
+    return out.slice(0, 5);
+  }
+
+  function autoDefaultNewTestName(cObj, subject, dateVal, viewerTeacher, enrolled) {
+    const dp = shortDateParts(dateVal);
+    const hints = teacherSubSubjectHints(cObj, subject, viewerTeacher, enrolled);
+    const prefix = hints.length === 1 ? (hints[0] + ' · ') : '';
+    return prefix + 'Test (' + dp.dayMonth + ')';
+  }
+
+  function getMarksDomConfig(prefix) {
+    if (prefix === 'adm') {
+      return {
+        prefix: 'adm',
+        state: admMkState,
+        pickerSection: $('admTestPickerSection'),
+        pickerLabel: $('admTestPickerLabel'),
+        testsBar: $('admExistingTestsBar'),
+        modeBanner: $('admMarksModeBanner'),
+        testInp: $('admMkTest'),
+        maxInp: $('admMkMax'),
+        dateInp: $('admMkDate'),
+        presetsBar: $('admTestPresetsBar'),
+        collisionBox: $('admMarksCollisionNotice'),
+        toolbar: $('admMarksToolbar'),
+        summaryCounts: $('admMarksSummaryCounts'),
+        dirtyBadge: $('admMarksDirtyBadge'),
+        toggleRemarksBtn: $('admToggleRemarksBtn'),
+        entryList: $('admMarksEntryList'),
+        mergeBox: $('admMergeTestBox'),
+        deleteBtn: $('admDeleteTestBtn'),
+        mergeOpenBtn: $('admMergeTestOpenBtn'),
+        saveBtn: $('admSaveMarksBtn'),
+        alertBox: $('admMarksSaveAlert') || $('attAdminAlert')
+      };
+    }
+    return {
+      prefix: 't',
+      state: tMkState,
+      pickerSection: $('tTestPickerSection'),
+      pickerLabel: $('tTestPickerLabel'),
+      testsBar: $('tExistingTestsBar'),
+      modeBanner: $('tMarksModeBanner'),
+      testInp: $('tMkTest'),
+      maxInp: $('tMkMax'),
+      dateInp: $('tMkDate'),
+      presetsBar: $('tTestPresetsBar'),
+      collisionBox: $('tMarksCollisionNotice'),
+      toolbar: $('tMarksToolbar'),
+      summaryCounts: $('tMarksSummaryCounts'),
+      dirtyBadge: $('tMarksDirtyBadge'),
+      toggleRemarksBtn: $('tToggleRemarksBtn'),
+      entryList: $('tMarksEntryList'),
+      mergeBox: $('tMergeTestBox'),
+      deleteBtn: $('tDeleteTestBtn'),
+      mergeOpenBtn: $('tMergeTestOpenBtn'),
+      saveBtn: $('tSaveMarksBtn'),
+      alertBox: $('tMarksSaveAlert') || $('attTeacherAlert')
+    };
+  }
+
+  function loadTestIntoMarksDom(dom, testObj) {
+    const st = dom.state;
+    st.mode = 'edit';
+    st.selectedKey = testObj.key;
+    st.originalTestName = testObj.testName;
+    st.originalTeacherId = testObj.teacherId || '';
+    st.dirty = false;
+    st.mergeOpen = false;
+    dom.testInp.value = testObj.testName;
+    dom.maxInp.value = testObj.maxMarks || '';
+    dom.dateInp.value = testObj.date || currentTodayIso();
+  }
+
+  function switchMarksDomToNew(dom) {
+    const st = dom.state;
+    st.mode = 'new';
+    st.selectedKey = '';
+    st.originalTestName = '';
+    st.originalTeacherId = '';
+    st.dirty = false;
+    st.mergeOpen = false;
+    dom.testInp.value = '';
+    dom.maxInp.value = '';
+    dom.dateInp.value = currentTodayIso();
+  }
+
+  function syncMarksEditorContext(dom, cObj, subject, viewerTeacher) {
+    const st = dom.state;
+    const newCtx = cObj ? (cObj.name + '||' + subject) : '';
+    const {tests, enrolled, dailyOnly} = collectSavedTestsForScope(cObj, subject, viewerTeacher);
+    const preferred = tests.find(t => !t.ownedByOtherCoTeacher) || null;
+
+    if (st.contextKey !== newCtx) {
+      st.contextKey = newCtx;
+      st.showRemarks = false;
+      if (preferred) loadTestIntoMarksDom(dom, preferred);
+      else switchMarksDomToNew(dom);
+      return {tests, enrolled, dailyOnly};
+    }
+
+    if (st.mode === 'edit') {
+      let cur = tests.find(t => t.key === st.selectedKey) || null;
+      if (!cur && st.originalTestName) {
+        cur = tests.find(t => t.testName.toLowerCase() === st.originalTestName.toLowerCase()) || null;
+      }
+      if (cur) {
+        st.selectedKey = cur.key;
+        st.originalTestName = cur.testName;
+        st.originalTeacherId = cur.teacherId || '';
+        if (!st.dirty) {
+          dom.testInp.value = cur.testName;
+          dom.maxInp.value = cur.maxMarks || '';
+          dom.dateInp.value = cur.date || currentTodayIso();
+        }
+      } else if (preferred) {
+        loadTestIntoMarksDom(dom, preferred);
+      } else {
+        switchMarksDomToNew(dom);
+      }
+    } else if (!st.dirty) {
+      if (!dom.dateInp.value) dom.dateInp.value = currentTodayIso();
+    }
+
+    return {tests, enrolled, dailyOnly};
+  }
+
+  function updateMarksModeChrome(dom, cObj, subject, viewerTeacher, tests, enrolled) {
+    const st = dom.state;
+    const typedName = dom.testInp.value.trim();
+    const dateVal = dom.dateInp.value || currentTodayIso();
+
+    // 1. Mode Banner & Primary Save Button Label
+    dom.modeBanner.replaceChildren();
+    if (st.mode === 'edit' && st.originalTestName) {
+      dom.modeBanner.className = 'att-marks-mode-banner is-edit';
+      const titleB = el('b', '', '✏️ Updating Saved Test: "' + st.originalTestName + '"');
+      const desc = document.createTextNode(' — Saved marks are loaded below. Edit or add marks and press Update Test Marks.');
+      dom.modeBanner.append(titleB, desc);
+      dom.saveBtn.textContent = 'Update Test Marks';
+    } else {
+      dom.modeBanner.className = 'att-marks-mode-banner is-new';
+      const titleB = el('b', '', tests.length ? '➕ Creating a Brand-New Test' : '➕ Enter First Test / Exam Marks');
+      const descText = tests.length
+        ? ' — Fill details for a new test below (or tap a saved test above to update it instead).'
+        : ' — Enter Test Name & Total Marks, then fill Marks Obtained below.';
+      dom.modeBanner.append(titleB, document.createTextNode(descText));
+      dom.saveBtn.textContent = 'Save New Test';
+    }
+
+    // 2. Dirty State Pill
+    if (dom.dirtyBadge) {
+      if (st.dirty) {
+        dom.dirtyBadge.hidden = false;
+        dom.dirtyBadge.className = 'att-state-pill is-dirty';
+        dom.dirtyBadge.textContent = st.mode === 'edit'
+          ? '● Unsaved edits — tap Update Test Marks'
+          : '● Unsaved new test — tap Save New Test';
+      } else if (st.mode === 'edit' && st.originalTestName) {
+        dom.dirtyBadge.hidden = false;
+        dom.dirtyBadge.className = 'att-state-pill is-saved';
+        dom.dirtyBadge.textContent = '✓ Saved test loaded';
+      } else {
+        dom.dirtyBadge.hidden = true;
+        dom.dirtyBadge.textContent = '';
+      }
+    }
+
+    // 3. Delete & Merge Buttons Visibility
+    if (dom.deleteBtn) dom.deleteBtn.hidden = !(st.mode === 'edit' && st.originalTestName);
+    if (dom.mergeOpenBtn) dom.mergeOpenBtn.hidden = !(st.mode === 'edit' && st.originalTestName && tests.length >= 2);
+
+    // 4. Quick Presets Bar (only in + New Test mode)
+    if (dom.presetsBar) {
+      dom.presetsBar.replaceChildren();
+      if (st.mode === 'new' && enrolled.length > 0) {
+        const suggestions = buildSuggestedTestNames(cObj, subject, viewerTeacher, tests, enrolled);
+        if (suggestions.length) {
+          dom.presetsBar.hidden = false;
+          dom.presetsBar.append(el('span', 'att-presets-label', 'Quick Test Names:'));
+          suggestions.forEach(sug => {
+            const ch = el('button', 'att-preset-chip', sug);
+            ch.type = 'button';
+            ch.addEventListener('click', () => {
+              dom.testInp.value = sug;
+              st.dirty = true;
+              updateMarksModeChrome(dom, cObj, subject, viewerTeacher, tests, enrolled);
+              if (!dom.maxInp.value.trim()) dom.maxInp.focus();
+            });
+            dom.presetsBar.append(ch);
+          });
+        } else {
+          dom.presetsBar.hidden = true;
+        }
+      } else {
+        dom.presetsBar.hidden = true;
+      }
+    }
+
+    // 5. Duplicate / Same-Date Collision Guard
+    if (dom.collisionBox) {
+      dom.collisionBox.replaceChildren();
+      let collidingTest = null;
+      let collisionReason = '';
+      if (st.mode === 'new' && tests.length) {
+        const checkCandidate = typedName || autoDefaultNewTestName(cObj, subject, dateVal, viewerTeacher, enrolled);
+        const exactHit = tests.find(t => t.testName.toLowerCase() === checkCandidate.toLowerCase());
+        if (exactHit) {
+          collidingTest = exactHit;
+          collisionReason = typedName
+            ? ('A saved test named "' + exactHit.testName + '" already exists (' + exactHit.gradedCount + '/' + exactHit.enrolledCount + ' graded).')
+            : ('A saved test "' + exactHit.testName + '" already exists for ' + shortDateParts(dateVal).dayMonth + '.');
+        } else if (!typedName) {
+          const sameDateHit = tests.find(t => t.date === dateVal && !t.ownedByOtherCoTeacher);
+          if (sameDateHit) {
+            collidingTest = sameDateHit;
+            collisionReason = 'Saved test "' + sameDateHit.testName + '" is already recorded on ' + shortDateParts(dateVal).dayMonth + '.';
+          }
+        }
+      } else if (st.mode === 'edit' && typedName && st.originalTestName && typedName.toLowerCase() !== st.originalTestName.toLowerCase()) {
+        const renameHit = tests.find(t => t.key !== st.selectedKey && t.testName.toLowerCase() === typedName.toLowerCase());
+        if (renameHit) {
+          collidingTest = renameHit;
+          collisionReason = 'Another saved test is already named "' + renameHit.testName + '". Use Merge below to combine duplicate tests, or choose a different name.';
+        }
+      }
+
+      if (collidingTest) {
+        dom.collisionBox.hidden = false;
+        dom.collisionBox.append(el('span', '', '⚠️ ' + collisionReason));
+        if (st.mode === 'new') {
+          const loadBtn = el('button', 'btn btn-primary att-compact-btn', 'Load & Update "' + collidingTest.testName + '" Instead');
+          loadBtn.type = 'button';
+          loadBtn.style.minHeight = '34px';
+          loadBtn.style.padding = '0 13px';
+          loadBtn.style.fontSize = '12px';
+          loadBtn.addEventListener('click', () => {
+            loadTestIntoMarksDom(dom, collidingTest);
+            renderMarksEditorPanel(dom, cObj, subject, viewerTeacher);
+          });
+          dom.collisionBox.append(loadBtn);
+        }
+      } else {
+        dom.collisionBox.hidden = true;
+      }
+    }
+  }
+
+  function refreshMarksLiveSummary(dom) {
+    if (!dom.summaryCounts || !dom.entryList) return;
+    const rows = Array.from(dom.entryList.querySelectorAll('.att-tmk-row'));
+    if (!rows.length) {
+      if (dom.toolbar) dom.toolbar.hidden = true;
+      return;
+    }
+    if (dom.toolbar) dom.toolbar.hidden = false;
+    const mxNum = Number(dom.maxInp.value.trim());
+    const validMax = Number.isFinite(mxNum) && mxNum > 0;
+    let graded = 0;
+    let abCount = 0;
+    let sumNum = 0;
+    let numCount = 0;
+
+    rows.forEach(r => {
+      const scInp = r.querySelector('.tmk-score');
+      const raw = scInp ? scInp.value.trim() : '';
+      if (!raw) return;
+      if (/^(ab|absent)$/i.test(raw)) {
+        graded++;
+        abCount++;
+        return;
+      }
+      const n = Number(raw);
+      if (Number.isFinite(n)) {
+        graded++;
+        if (n >= 0 && (!validMax || n <= mxNum)) {
+          sumNum += n;
+          numCount++;
+        }
+      }
+    });
+
+    const chips = [
+      el('span', 'cnt-chip', rows.length + ' Students'),
+      el('span', 'cnt-chip p', graded + ' Graded')
+    ];
+    if (abCount) chips.push(el('span', 'cnt-chip a', abCount + ' Absent (AB)'));
+    if (numCount > 0 && validMax) {
+      chips.push(el('span', 'cnt-chip', 'Avg: ' + (Math.round((sumNum / numCount) * 10) / 10) + '/' + dom.maxInp.value.trim() + ' (' + Math.round(((sumNum / numCount) / mxNum) * 100) + '%)'));
+    }
+    dom.summaryCounts.replaceChildren(...chips);
+  }
+
+  function renderMergeDuplicateBox(dom, cObj, subject, viewerTeacher, tests) {
+    const box = dom.mergeBox;
+    if (!box) return;
+    box.replaceChildren();
+    const st = dom.state;
+    if (!st.mergeOpen || st.mode !== 'edit' || tests.length < 2) {
+      box.hidden = true;
+      return;
+    }
+    const others = tests.filter(t => t.key !== st.selectedKey);
+    if (!others.length) {
+      box.hidden = true;
+      return;
+    }
+    box.hidden = false;
+    const title = el('strong', '', 'Merge Duplicate Test "' + st.originalTestName + '" into Another Saved Test:');
+    const help = el('div', 'att-help-line', 'All non-empty marks & remarks from "' + st.originalTestName + '" will update the selected target test (keeping all other students\' marks in the target test intact), and the duplicate "' + st.originalTestName + '" will be removed.');
+    const ctrls = el('div', 'att-merge-controls');
+    const sel = document.createElement('select');
+    others.forEach(t => {
+      const dt = t.date ? (' · ' + shortDateParts(t.date).dayMonth) : '';
+      const mx = t.maxMarks ? (' · Max ' + t.maxMarks) : '';
+      sel.append(new Option(t.testName + dt + mx + ' (' + t.gradedCount + '/' + t.enrolledCount + ' graded)', t.key));
+    });
+    const confirmBtn = el('button', 'btn btn-primary att-compact-btn', 'Merge Marks & Delete Duplicate');
+    confirmBtn.type = 'button';
+    confirmBtn.addEventListener('click', () => {
+      const targetTest = others.find(t => t.key === sel.value);
+      if (targetTest) submitMarksEditorMerge(dom, cObj, subject, viewerTeacher, targetTest);
+    });
+    const cancelBtn = el('button', 'att-sm-btn', 'Cancel');
+    cancelBtn.type = 'button';
+    cancelBtn.addEventListener('click', () => {
+      st.mergeOpen = false;
+      box.hidden = true;
+    });
+    ctrls.append(sel, confirmBtn, cancelBtn);
+    box.append(title, help, ctrls);
+  }
+
+  function renderMarksEditorPanel(dom, cObj, subject, viewerTeacher) {
+    if (!cObj || !subject) {
+      dom.entryList.replaceChildren(el('div', 'att-empty', 'Select a Class / Batch and Subject with enrolled students first.'));
+      if (dom.pickerSection) dom.pickerSection.hidden = true;
+      if (dom.modeBanner) dom.modeBanner.hidden = true;
+      if (dom.toolbar) dom.toolbar.hidden = true;
+      if (dom.deleteBtn) dom.deleteBtn.hidden = true;
+      if (dom.mergeOpenBtn) dom.mergeOpenBtn.hidden = true;
+      if (dom.mergeBox) dom.mergeBox.hidden = true;
+      return;
+    }
+
+    const {tests, enrolled, dailyOnly} = syncMarksEditorContext(dom, cObj, subject, viewerTeacher);
+    const st = dom.state;
+
+    // 1. Render Prominent Saved Test Cards + "+ Create New Test" Button
+    if (dom.pickerSection && dom.testsBar) {
+      dom.testsBar.replaceChildren();
+      if (tests.length > 0) {
+        dom.pickerSection.hidden = false;
+        if (dom.pickerLabel) {
+          dom.pickerLabel.textContent = '1. Select Saved Test to Update (' + tests.length + ') — or Tap + Create New Test';
+        }
+        tests.forEach(t => {
+          const isCurrent = st.mode === 'edit' && st.selectedKey === t.key;
+          const cardBtn = el('button', 'att-test-card-btn' + (isCurrent ? ' is-active' : ''));
+          cardBtn.type = 'button';
+          const topLine = el('span', 'att-test-card-top');
+          topLine.append(el('span', '', t.testName));
+          if (isCurrent) {
+            topLine.append(el('span', 'att-test-card-tag', 'Editing'));
+          }
+          const metaParts = [];
+          if (t.date) metaParts.push(shortDateParts(t.date).dayMonth);
+          if (t.maxMarks) metaParts.push('Max ' + t.maxMarks);
+          metaParts.push(t.gradedCount + '/' + t.enrolledCount + ' graded');
+          if ((dailyOnly && !viewerTeacher && t.teacherName) || t.ownedByOtherCoTeacher) {
+            metaParts.push(t.teacherName);
+          }
+          const metaLine = el('span', 'att-test-card-meta', metaParts.join(' · '));
+          cardBtn.append(topLine, metaLine);
+          cardBtn.addEventListener('click', () => {
+            if (st.mode === 'edit' && st.selectedKey === t.key) return;
+            if (st.dirty && !window.confirm('Discard unsaved mark changes and load "' + t.testName + '"?')) return;
+            if (dom.alertBox) showAlert(dom.alertBox, '', '');
+            loadTestIntoMarksDom(dom, t);
+            renderMarksEditorPanel(dom, cObj, subject, viewerTeacher);
+          });
+          dom.testsBar.append(cardBtn);
+        });
+
+        const newBtn = el('button', 'att-new-test-card-btn' + (st.mode === 'new' ? ' is-active' : ''), '+ Create New Test');
+        newBtn.type = 'button';
+        newBtn.addEventListener('click', () => {
+          if (st.mode === 'new' && !st.dirty) {
+            dom.testInp.focus();
+            return;
+          }
+          if (st.dirty && !window.confirm('Discard unsaved mark changes and start a brand-new test?')) return;
+          if (dom.alertBox) showAlert(dom.alertBox, '', '');
+          switchMarksDomToNew(dom);
+          renderMarksEditorPanel(dom, cObj, subject, viewerTeacher);
+          dom.testInp.focus();
+        });
+        dom.testsBar.append(newBtn);
+      } else {
+        dom.pickerSection.hidden = true;
+      }
+    }
+
+    if (dom.modeBanner) dom.modeBanner.hidden = !enrolled.length;
+
+    const box = dom.entryList;
+    box.replaceChildren();
+    if (!enrolled.length) {
+      box.append(el('div', 'att-empty', 'No students enrolled in ' + (dailyOnly ? cObj.name : (cObj.name + ' · ' + subject)) + ' yet.'));
+      if (dom.toolbar) dom.toolbar.hidden = true;
+      if (dom.presetsBar) dom.presetsBar.hidden = true;
+      if (dom.collisionBox) dom.collisionBox.hidden = true;
+      if (dom.deleteBtn) dom.deleteBtn.hidden = true;
+      if (dom.mergeOpenBtn) dom.mergeOpenBtn.hidden = true;
+      if (dom.mergeBox) dom.mergeBox.hidden = true;
+      return;
+    }
+
+    const activeSavedTest = (st.mode === 'edit' && st.selectedKey)
+      ? (tests.find(t => t.key === st.selectedKey) || null)
+      : null;
+
+    // Auto-expand mobile remarks if any loaded student already has a remark
+    const anyExistingRemark = Boolean(activeSavedTest && enrolled.some(stu => {
+      const rec = activeSavedTest.byStudent.get(stu.id);
+      return rec && String(rec.remarks || '').trim() !== '';
+    }));
+    if (anyExistingRemark) st.showRemarks = true;
+    box.classList.toggle('att-marks-show-remarks', Boolean(st.showRemarks));
+    if (dom.toggleRemarksBtn) {
+      dom.toggleRemarksBtn.textContent = st.showRemarks ? 'Hide Remarks' : '+ Add Remarks';
+    }
+
+    const head = el('div', 'att-tmk-head');
+    head.append(
+      el('span', '', '#'),
+      el('span', '', 'Student Name'),
+      el('span', '', 'Marks Obtained (or AB)'),
+      el('span', '', 'Remark (Optional)')
+    );
+    box.append(head);
+
+    const curMaxStr = dom.maxInp.value.trim();
+    const scoreInputs = [];
+
+    enrolled.forEach((stu, idx) => {
+      const existing = activeSavedTest ? (activeSavedTest.byStudent.get(stu.id) || null) : null;
+      const initScore = existing ? String(existing.score == null ? '' : existing.score) : '';
+      const initRem = existing ? String(existing.remarks || '') : '';
+
+      const row = el('div', 'att-tmk-row' + (initRem.trim() ? ' has-remark' : ''));
+      row.dataset.studentId = stu.id;
+      row.dataset.studentName = stu.name;
+
+      const numSpan = el('span', 'att-tap-num', String(idx + 1).padStart(2, '0'));
+      const nmStrong = el('div', 'att-tmk-name', stu.name);
+      const ctxTag = studentContextTagText(stu);
+      if (ctxTag) nmStrong.append(el('span', 'att-grade-tag', ctxTag));
+
+      const scoreWrap = el('div', 'att-tmk-score-wrap');
+      const scInp = document.createElement('input');
+      scInp.type = 'text';
+      scInp.inputMode = 'decimal';
+      scInp.className = 'tmk-score';
+      scInp.placeholder = '—';
+      scInp.setAttribute('aria-label', 'Marks for ' + stu.name);
+      scInp.value = initScore;
+      scoreInputs.push(scInp);
+
+      const ofSpan = el('span', 'att-tmk-of', curMaxStr ? ('/ ' + curMaxStr) : '');
+      const abBtn = el('button', 'att-ab-btn', 'AB');
+      abBtn.type = 'button';
+      abBtn.title = 'Mark ' + stu.name + ' Absent (AB) for this test';
+      const liveBadgeWrap = el('span');
+
+      function syncRowVisualState() {
+        const mxVal = dom.maxInp.value.trim();
+        ofSpan.textContent = mxVal ? ('/ ' + mxVal) : '';
+        liveBadgeWrap.replaceChildren();
+        scInp.classList.remove('is-over', 'is-ab');
+        row.classList.remove('is-ab-row');
+        const raw = scInp.value.trim();
+        const isAb = /^(ab|absent)$/i.test(raw);
+        abBtn.classList.toggle('is-active', isAb);
+        if (!raw) return;
+        if (isAb) {
+          scInp.classList.add('is-ab');
+          row.classList.add('is-ab-row');
+          return;
+        }
+        const sNum = Number(raw);
+        const mNum = Number(mxVal);
+        if (!Number.isFinite(sNum) || sNum < 0 || (Number.isFinite(mNum) && mNum > 0 && sNum > mNum)) {
+          scInp.classList.add('is-over');
+        } else if (Number.isFinite(mNum) && mNum > 0) {
+          const pct = Math.round((sNum / mNum) * 100);
+          const cls = pct >= 80 ? 'pct-pill good' : pct < 50 ? 'pct-pill low' : 'pct-pill';
+          liveBadgeWrap.append(el('span', cls, pct + '%'));
+        }
+      }
+
+      scInp.addEventListener('focus', () => {
+        if (/^(ab|absent)$/i.test(scInp.value.trim())) scInp.select();
+      });
+
+      scInp.addEventListener('input', () => {
+        if (/^(?:ab|absent)(\d.*)$/i.test(scInp.value.trim())) {
+          scInp.value = scInp.value.trim().replace(/^(?:ab|absent)/i, '');
+        }
+        st.dirty = true;
+        if (dom.alertBox) showAlert(dom.alertBox, '', '');
+        syncRowVisualState();
+        refreshMarksLiveSummary(dom);
+        updateMarksModeChrome(dom, cObj, subject, viewerTeacher, tests, enrolled);
+      });
+
+      scInp.addEventListener('keydown', ev => {
+        if (ev.key === 'Enter' || ev.key === 'ArrowDown') {
+          ev.preventDefault();
+          const nextInp = scoreInputs[idx + 1];
+          if (nextInp) { nextInp.focus(); nextInp.select(); }
+        } else if (ev.key === 'ArrowUp') {
+          ev.preventDefault();
+          const prevInp = scoreInputs[idx - 1];
+          if (prevInp) { prevInp.focus(); prevInp.select(); }
+        }
+      });
+
+      abBtn.addEventListener('click', () => {
+        const wasAb = /^(ab|absent)$/i.test(scInp.value.trim());
+        scInp.value = wasAb ? '' : 'AB';
+        st.dirty = true;
+        if (dom.alertBox) showAlert(dom.alertBox, '', '');
+        syncRowVisualState();
+        refreshMarksLiveSummary(dom);
+        updateMarksModeChrome(dom, cObj, subject, viewerTeacher, tests, enrolled);
+        if (wasAb) scInp.focus();
+      });
+
+      syncRowVisualState();
+      scoreWrap.append(scInp, ofSpan, abBtn, liveBadgeWrap);
+
+      const rmInp = document.createElement('input');
+      rmInp.type = 'text';
+      rmInp.className = 'att-tmk-rem tmk-rem';
+      rmInp.placeholder = 'Remark (optional)';
+      rmInp.value = initRem;
+      rmInp.addEventListener('input', () => {
+        st.dirty = true;
+        row.classList.toggle('has-remark', Boolean(rmInp.value.trim()));
+        if (dom.alertBox) showAlert(dom.alertBox, '', '');
+        updateMarksModeChrome(dom, cObj, subject, viewerTeacher, tests, enrolled);
+      });
+
+      row.append(numSpan, nmStrong, scoreWrap, rmInp);
+      box.append(row);
+    });
+
+    updateMarksModeChrome(dom, cObj, subject, viewerTeacher, tests, enrolled);
+    refreshMarksLiveSummary(dom);
+    renderMergeDuplicateBox(dom, cObj, subject, viewerTeacher, tests);
+  }
+
+  async function submitMarksEditorSave(dom, cObj, subject, viewerTeacher) {
+    if (busy || !portalData || !cObj || !subject) return;
+    const st = dom.state;
+    const alertBox = dom.alertBox;
+    const maxMarks = dom.maxInp.value.trim();
+    const numMax = Number(maxMarks);
+    const dateVal = dom.dateInp.value || currentTodayIso();
+
+    if (!maxMarks || !Number.isFinite(numMax) || numMax <= 0) {
+      showAlert(alertBox, 'error', 'Please enter Total Marks (e.g. 20, 50, 80) before saving.');
+      dom.maxInp.focus();
+      return;
+    }
+
+    const {tests, enrolled, dailyOnly} = collectSavedTestsForScope(cObj, subject, viewerTeacher);
+    let testName = dom.testInp.value.trim();
+
+    if (!testName) {
+      if (st.mode === 'edit' && st.originalTestName) {
+        testName = st.originalTestName;
+        dom.testInp.value = testName;
+      } else {
+        const autoName = autoDefaultNewTestName(cObj, subject, dateVal, viewerTeacher, enrolled);
+        const existingAuto = tests.find(t => t.testName.toLowerCase() === autoName.toLowerCase());
+        if (existingAuto) {
+          const sug = buildSuggestedTestNames(cObj, subject, viewerTeacher, tests, enrolled)[0] || 'Unit Test 2';
+          showAlert(alertBox, 'error', 'A saved test named "' + existingAuto.testName + '" already exists. Tap "' + existingAuto.testName + '" at the top to update its marks, or type a new Test Name (e.g. ' + sug + ').');
+          dom.testInp.focus();
+          return;
+        }
+        testName = autoName;
+        dom.testInp.value = testName;
+      }
+    }
+
+    if (st.mode === 'new') {
+      const clash = tests.find(t => t.testName.toLowerCase() === testName.toLowerCase());
+      if (clash) {
+        showAlert(alertBox, 'error', 'A saved test named "' + clash.testName + '" already exists! Tap "' + clash.testName + '" at the top (or the Load & Update button above) to update its marks instead of creating a duplicate.');
+        updateMarksModeChrome(dom, cObj, subject, viewerTeacher, tests, enrolled);
+        return;
+      }
+    } else if (st.originalTestName && testName.toLowerCase() !== st.originalTestName.toLowerCase()) {
+      const renameClash = tests.find(t => t.key !== st.selectedKey && t.testName.toLowerCase() === testName.toLowerCase());
+      if (renameClash) {
+        showAlert(alertBox, 'error', 'Another saved test is already named "' + renameClash.testName + '". Use "Merge Duplicate into Another Test..." below to combine them, or pick a different Test Name.');
+        return;
+      }
+    }
+
+    const rows = Array.from(dom.entryList.querySelectorAll('.att-tmk-row'));
+    const entries = [];
+    let nonEmptyCount = 0;
+    for (const r of rows) {
+      let sc = r.querySelector('.tmk-score').value.trim();
+      const rm = r.querySelector('.tmk-rem').value.trim();
+      if (sc) {
+        if (/^(ab|absent)$/i.test(sc)) {
+          sc = 'AB';
+        } else {
+          const sNum = Number(sc);
+          if (!Number.isFinite(sNum) || sNum < 0 || sNum > numMax) {
+            showAlert(alertBox, 'error', 'Check marks for ' + r.dataset.studentName + ': "' + sc + '" must be between 0 and Total Marks (' + maxMarks + '), or AB.');
+            r.querySelector('.tmk-score').focus();
+            return;
+          }
+        }
+        nonEmptyCount++;
+      }
+      entries.push({studentId: r.dataset.studentId, score: sc, remarks: rm});
+    }
+
+    if (st.mode === 'new' && nonEmptyCount === 0) {
+      showAlert(alertBox, 'error', 'Enter marks (or tap AB) for at least one student before saving a new test.');
+      const firstScore = dom.entryList.querySelector('.tmk-score');
+      if (firstScore) firstScore.focus();
+      return;
+    }
+
+    if (st.mode === 'edit' && nonEmptyCount === 0) {
+      if (!window.confirm('All student boxes are empty — clear all saved marks for "' + testName + '"?')) return;
+    }
+
+    const wasEdit = st.mode === 'edit';
+    const prevOriginalName = wasEdit ? st.originalTestName : '';
+    const effectiveTeacherId = st.originalTeacherId || (viewerTeacher ? viewerTeacher.id : '');
+
+    busy = true;
+    dom.saveBtn.disabled = true;
+    dom.saveBtn.textContent = wasEdit ? 'Updating...' : 'Saving...';
+    if (dom.prefix === 't') clearTeacherAlerts();
+    else showAlert(alertBox, '', '');
+
+    let res = await apiPost({
+      action: 'save_marks',
+      code: activeCode,
+      className: cObj.name,
+      subject: subject,
+      date: dateVal,
+      maxMarks: maxMarks,
+      testName: testName,
+      originalTestName: prevOriginalName,
+      createNew: !wasEdit,
+      teacherId: effectiveTeacherId,
+      entries: entries
+    });
+
+    // Seamless fallback if live backend is still Code.gs v5 (apiVersion < 6) and teacher renamed an existing test!
+    if (res && res.ok && wasEdit && prevOriginalName && prevOriginalName.toLowerCase() !== testName.toLowerCase() && (!res.apiVersion || Number(res.apiVersion) < 6)) {
+      const cleanupRes = await apiPost({
+        action: 'delete_test_marks',
+        code: activeCode,
+        className: cObj.name,
+        subject: subject,
+        testName: prevOriginalName,
+        teacherId: effectiveTeacherId
+      });
+      if (cleanupRes && cleanupRes.ok) {
+        cleanupRes.savedTestName = testName;
+        cleanupRes.notice = 'Updated existing test "' + testName + '" (renamed from "' + prevOriginalName + '") — ' + nonEmptyCount + (nonEmptyCount === 1 ? ' student' : ' students') + ' (Total Marks: ' + maxMarks + ').';
+        res = cleanupRes;
+      }
+    }
+
+    busy = false;
+    dom.saveBtn.disabled = false;
+
+    if (!res || !res.ok) {
+      dom.saveBtn.textContent = wasEdit ? 'Update Test Marks' : 'Save New Test';
+      showAlert(alertBox, 'error', (res && res.message) || 'Could not save marks.');
+      return;
+    }
+
+    const finalTestName = res.savedTestName || testName;
+    st.mode = 'edit';
+    st.originalTestName = finalTestName;
+    st.originalTeacherId = effectiveTeacherId;
+    st.selectedKey = makeMarksTestKey(finalTestName, effectiveTeacherId, dailyOnly);
+    st.dirty = false;
+    st.mergeOpen = false;
+    dom.testInp.value = finalTestName;
+
+    applyPortalData(res, false);
+    const fallbackNotice = wasEdit
+      ? ('✓ Updated existing test "' + finalTestName + '" — ' + nonEmptyCount + ' student(s) graded.')
+      : ('✓ Saved new test "' + finalTestName + '" — ' + nonEmptyCount + ' student(s) graded.');
+    showAlert(alertBox, 'ok', res.notice || fallbackNotice);
+  }
+
+  async function submitMarksEditorDelete(dom, cObj, subject) {
+    const st = dom.state;
+    if (busy || !cObj || !subject || st.mode !== 'edit' || !st.originalTestName) return;
+    if (!window.confirm('Delete all saved marks for "' + st.originalTestName + '"?')) return;
+    const deletedName = st.originalTestName;
+    const deletedTeacherId = st.originalTeacherId;
+    const alertBox = dom.alertBox;
+
+    busy = true;
+    if (dom.prefix === 't') clearTeacherAlerts();
+    else showAlert(alertBox, '', '');
+
+    const res = await apiPost({
+      action: 'delete_test_marks',
+      code: activeCode,
+      className: cObj.name,
+      subject: subject,
+      testName: deletedName,
+      teacherId: deletedTeacherId
+    });
+    busy = false;
+
+    if (!res || !res.ok) {
+      showAlert(alertBox, 'error', (res && res.message) || 'Could not delete test.');
+      return;
+    }
+
+    st.contextKey = '';
+    st.dirty = false;
+    st.mergeOpen = false;
+    applyPortalData(res, false);
+    showAlert(alertBox, 'ok', res.notice || ('Deleted test marks: ' + deletedName + '.'));
+  }
+
+  async function submitMarksEditorMerge(dom, cObj, subject, viewerTeacher, targetTest) {
+    const st = dom.state;
+    if (busy || !cObj || !subject || st.mode !== 'edit' || !st.originalTestName || !targetTest) return;
+    const sourceName = st.originalTestName;
+    const alertBox = dom.alertBox;
+
+    const targetMaxStr = String(targetTest.maxMarks || dom.maxInp.value || '').trim();
+    const targetMaxNum = Number(targetMaxStr);
+    if (!targetMaxStr || !Number.isFinite(targetMaxNum) || targetMaxNum <= 0) {
+      showAlert(alertBox, 'error', 'Target test "' + targetTest.testName + '" does not have valid Total Marks.');
+      return;
+    }
+
+    // Start from targetTest's saved marks and overlay every non-empty score/remark currently on screen from source test!
+    const rows = Array.from(dom.entryList.querySelectorAll('.att-tmk-row'));
+    const mergedEntries = [];
+    let count = 0;
+    for (const r of rows) {
+      const sid = r.dataset.studentId;
+      const targetRec = targetTest.byStudent.get(sid) || null;
+      let curSc = r.querySelector('.tmk-score').value.trim();
+      const curRm = r.querySelector('.tmk-rem').value.trim();
+      const finalSc = curSc !== '' ? curSc : (targetRec ? String(targetRec.score || '').trim() : '');
+      const finalRm = curRm !== '' ? curRm : (targetRec ? String(targetRec.remarks || '').trim() : '');
+      if (finalSc) {
+        if (!/^(ab|absent)$/i.test(finalSc)) {
+          const sNum = Number(finalSc);
+          if (!Number.isFinite(sNum) || sNum < 0 || sNum > targetMaxNum) {
+            showAlert(alertBox, 'error', 'Cannot merge: ' + r.dataset.studentName + ' has marks "' + finalSc + '" exceeding target Total Marks (' + targetMaxStr + ').');
+            return;
+          }
+        }
+        count++;
+      }
+      mergedEntries.push({studentId: sid, score: /^(ab|absent)$/i.test(finalSc) ? 'AB' : finalSc, remarks: finalRm});
+    }
+
+    if (!window.confirm('Merge marks from "' + sourceName + '" into "' + targetTest.testName + '" and remove duplicate "' + sourceName + '"?')) {
+      return;
+    }
+
+    busy = true;
+    if (dom.prefix === 't') clearTeacherAlerts();
+    else showAlert(alertBox, '', '');
+
+    let res = await apiPost({
+      action: 'save_marks',
+      code: activeCode,
+      className: cObj.name,
+      subject: subject,
+      date: targetTest.date || dom.dateInp.value || currentTodayIso(),
+      maxMarks: targetMaxStr,
+      testName: targetTest.testName,
+      originalTestName: targetTest.testName,
+      mergeFromTestName: sourceName,
+      allowOverwrite: true,
+      teacherId: targetTest.teacherId || st.originalTeacherId || (viewerTeacher ? viewerTeacher.id : ''),
+      entries: mergedEntries
+    });
+
+    // Fallback cleanup if live backend is Code.gs v5
+    if (res && res.ok && sourceName.toLowerCase() !== targetTest.testName.toLowerCase() && (!res.apiVersion || Number(res.apiVersion) < 6)) {
+      const delRes = await apiPost({
+        action: 'delete_test_marks',
+        code: activeCode,
+        className: cObj.name,
+        subject: subject,
+        testName: sourceName,
+        teacherId: st.originalTeacherId || ''
+      });
+      if (delRes && delRes.ok) {
+        delRes.savedTestName = targetTest.testName;
+        delRes.notice = 'Merged duplicate "' + sourceName + '" into "' + targetTest.testName + '" (' + count + ' students).';
+        res = delRes;
+      }
+    }
+
+    busy = false;
+    if (!res || !res.ok) {
+      showAlert(alertBox, 'error', (res && res.message) || 'Could not merge duplicate test.');
+      return;
+    }
+
+    const dailyOnly = isDailyOnlyBatch(cObj);
+    st.mode = 'edit';
+    st.originalTestName = targetTest.testName;
+    st.originalTeacherId = targetTest.teacherId || '';
+    st.selectedKey = makeMarksTestKey(targetTest.testName, st.originalTeacherId, dailyOnly);
+    st.dirty = false;
+    st.mergeOpen = false;
+
+    applyPortalData(res, false);
+    showAlert(alertBox, 'ok', res.notice || ('✓ Merged "' + sourceName + '" into "' + targetTest.testName + '".'));
+  }
+
+  function wireMarksEditorDomEvents(prefix, getScopeFn) {
+    const dom = getMarksDomConfig(prefix);
+    const st = dom.state;
+
+    dom.testInp.addEventListener('input', () => {
+      st.dirty = true;
+      if (dom.alertBox) showAlert(dom.alertBox, '', '');
+      const {cObj, subject, viewerTeacher} = getScopeFn();
+      if (!cObj) return;
+      const {tests, enrolled} = collectSavedTestsForScope(cObj, subject, viewerTeacher);
+      updateMarksModeChrome(dom, cObj, subject, viewerTeacher, tests, enrolled);
+    });
+
+    dom.maxInp.addEventListener('input', () => {
+      st.dirty = true;
+      if (dom.alertBox) showAlert(dom.alertBox, '', '');
+      const mxVal = dom.maxInp.value.trim();
+      dom.entryList.querySelectorAll('.att-tmk-row').forEach(r => {
+        const ofEl = r.querySelector('.att-tmk-of');
+        if (ofEl) ofEl.textContent = mxVal ? ('/ ' + mxVal) : '';
+        const scInp = r.querySelector('.tmk-score');
+        if (scInp) {
+          scInp.classList.remove('is-over');
+          const raw = scInp.value.trim();
+          const badgeBox = r.querySelector('.att-tmk-score-wrap > span:last-child');
+          if (badgeBox) badgeBox.replaceChildren();
+          if (raw && !/^(ab|absent)$/i.test(raw)) {
+            const sNum = Number(raw);
+            const mNum = Number(mxVal);
+            if (!Number.isFinite(sNum) || sNum < 0 || (Number.isFinite(mNum) && mNum > 0 && sNum > mNum)) {
+              scInp.classList.add('is-over');
+            } else if (Number.isFinite(mNum) && mNum > 0 && badgeBox) {
+              const pct = Math.round((sNum / mNum) * 100);
+              const cls = pct >= 80 ? 'pct-pill good' : pct < 50 ? 'pct-pill low' : 'pct-pill';
+              badgeBox.append(el('span', cls, pct + '%'));
+            }
+          }
+        }
+      });
+      refreshMarksLiveSummary(dom);
+      const {cObj, subject, viewerTeacher} = getScopeFn();
+      if (cObj) {
+        const {tests, enrolled} = collectSavedTestsForScope(cObj, subject, viewerTeacher);
+        updateMarksModeChrome(dom, cObj, subject, viewerTeacher, tests, enrolled);
+      }
+    });
+
+    dom.dateInp.addEventListener('change', () => {
+      st.dirty = true;
+      if (dom.alertBox) showAlert(dom.alertBox, '', '');
+      const {cObj, subject, viewerTeacher} = getScopeFn();
+      if (!cObj) return;
+      const {tests, enrolled} = collectSavedTestsForScope(cObj, subject, viewerTeacher);
+      updateMarksModeChrome(dom, cObj, subject, viewerTeacher, tests, enrolled);
+    });
+
+    if (dom.toggleRemarksBtn) {
+      dom.toggleRemarksBtn.addEventListener('click', () => {
+        st.showRemarks = !st.showRemarks;
+        dom.entryList.classList.toggle('att-marks-show-remarks', st.showRemarks);
+        dom.toggleRemarksBtn.textContent = st.showRemarks ? 'Hide Remarks' : '+ Add Remarks';
+      });
+    }
+
+    if (dom.mergeOpenBtn) {
+      dom.mergeOpenBtn.addEventListener('click', () => {
+        st.mergeOpen = !st.mergeOpen;
+        const {cObj, subject, viewerTeacher} = getScopeFn();
+        if (!cObj) return;
+        const {tests} = collectSavedTestsForScope(cObj, subject, viewerTeacher);
+        renderMergeDuplicateBox(dom, cObj, subject, viewerTeacher, tests);
+      });
+    }
+
+    dom.saveBtn.addEventListener('click', () => {
+      const {cObj, subject, viewerTeacher} = getScopeFn();
+      submitMarksEditorSave(dom, cObj, subject, viewerTeacher);
+    });
+
+    if (dom.deleteBtn) {
+      dom.deleteBtn.addEventListener('click', () => {
+        const {cObj, subject} = getScopeFn();
+        submitMarksEditorDelete(dom, cObj, subject);
+      });
+    }
+  }
+
+  // Admin Tab 5: Test Marks
+  function currentAdminMarksScope() {
+    const classes = activeClassesForTeaching();
+    const clsSel = $('admMkClass');
+    const subSel = $('admMkSubject');
+    const cObj = classes.find(c => c.name === (clsSel ? clsSel.value : '')) || null;
+    const subject = cObj ? ((subSel && subSel.value) || cObj.subjects[0] || '') : '';
+    return {cObj, subject, viewerTeacher: null};
+  }
+
   function renderAdminMarks() {
     const classes = activeClassesForTeaching();
     const clsSel = $('admMkClass');
     const subSel = $('admMkSubject');
+    const dom = getMarksDomConfig('adm');
     clsSel.replaceChildren();
     if (!classes.length) {
       clsSel.append(new Option('Add students first', ''));
       subSel.replaceChildren(new Option('—', ''));
-      $('admMarksEntryList').replaceChildren(el('div', 'att-empty', 'Add students in "1. Students & Batches" first.'));
+      renderMarksEditorPanel(dom, null, '', null);
       return;
     }
     classes.forEach(c => clsSel.append(new Option(c.name, c.name)));
@@ -2523,109 +3703,36 @@
     clsSel.value = clsSel.dataset.cur;
 
     const cObj = classes.find(c => c.name === clsSel.value);
+    const dailyOnly = isDailyOnlyBatch(cObj);
     subSel.replaceChildren();
     cObj.subjects.forEach(s => subSel.append(new Option(s, s)));
     if (cObj.subjects.indexOf(subSel.dataset.cur) === -1) subSel.dataset.cur = cObj.subjects[0] || '';
     subSel.value = subSel.dataset.cur;
-    if (!$('admMkDate').value) $('admMkDate').value = portalData.today || new Date().toISOString().slice(0, 10);
+    if ($('admMkSubjectWrap')) $('admMkSubjectWrap').hidden = dailyOnly;
 
-    renderAdminMarksRoster(cObj, subSel.value);
+    renderMarksEditorPanel(dom, cObj, subSel.value, null);
   }
-
-  function renderAdminMarksRoster(cObj, subject) {
-    const existingBar = $('admExistingTestsBar');
-    if (existingBar) {
-      const seenTests = [];
-      (portalData.marks || []).forEach(m => {
-        if (m.className === cObj.name && m.subject === subject && !seenTests.some(t => t.testName.toLowerCase() === m.testName.toLowerCase())) {
-          seenTests.push({testName: m.testName, maxMarks: m.maxMarks || '', date: m.date || ''});
-        }
-      });
-      existingBar.replaceChildren();
-      if (seenTests.length) {
-        existingBar.hidden = false;
-        existingBar.append(el('span', '', 'Saved tests in ' + subject + ' (tap to edit):'));
-        seenTests.forEach(t => {
-          const chip = el('button', 'att-filter-chip', t.testName + (t.maxMarks ? ' (/' + t.maxMarks + ')' : ''));
-          chip.type = 'button';
-          chip.addEventListener('click', () => {
-            $('admMkTest').value = t.testName;
-            $('admMkMax').value = t.maxMarks;
-            if (t.date) $('admMkDate').value = t.date;
-            renderAdminMarksRoster(cObj, subject);
-          });
-          existingBar.append(chip);
-        });
-      } else {
-        existingBar.hidden = true;
-      }
-    }
-
-    const box = $('admMarksEntryList');
-    box.replaceChildren();
-    const enrolled = cObj.students.filter(s => s.subjects.indexOf(subject) !== -1);
-    const testName = $('admMkTest').value.trim().toLowerCase();
-    enrolled.forEach(stu => {
-      const existing = testName
-        ? (portalData.marks || []).find(m => m.className === cObj.name && m.subject === subject && m.testName.toLowerCase() === testName && m.studentId === stu.id)
-        : null;
-      const row = el('div', 'att-mk-grid');
-      row.dataset.studentId = stu.id;
-      const nm = el('strong', '', stu.name);
-      nm.style.fontSize = '13.5px';
-      const sc = document.createElement('input');
-      sc.type = 'text';
-      sc.className = 'mk-score';
-      sc.placeholder = 'Marks';
-      sc.value = existing ? existing.score : '';
-      const rm = document.createElement('input');
-      rm.type = 'text';
-      rm.className = 'mk-rem';
-      rm.placeholder = 'Remark (optional)';
-      rm.value = existing ? existing.remarks : '';
-      row.append(nm, sc, rm);
-      box.append(row);
-    });
-  }
-
-  $('admMkTest').addEventListener('input', () => {
-    const classes = activeClassesForTeaching();
-    const cObj = classes.find(c => c.name === $('admMkClass').value);
-    if (cObj) renderAdminMarksRoster(cObj, $('admMkSubject').value);
-  });
 
   $('admMkClass').addEventListener('change', e => {
+    if (admMkState.dirty && !window.confirm('Discard unsaved mark changes and switch Class / Batch?')) {
+      e.target.value = e.target.dataset.cur || e.target.value;
+      return;
+    }
     e.target.dataset.cur = e.target.value;
     if ($('admMarksSaveAlert')) showAlert($('admMarksSaveAlert'), '', '');
     renderAdminMarks();
   });
   $('admMkSubject').addEventListener('change', e => {
+    if (admMkState.dirty && !window.confirm('Discard unsaved mark changes and switch Subject?')) {
+      e.target.value = e.target.dataset.cur || e.target.value;
+      return;
+    }
     e.target.dataset.cur = e.target.value;
     if ($('admMarksSaveAlert')) showAlert($('admMarksSaveAlert'), '', '');
     renderAdminMarks();
   });
 
-  $('admSaveMarksBtn').addEventListener('click', async () => {
-    if ($('admMarksSaveAlert')) showAlert($('admMarksSaveAlert'), '', '');
-    const entries = Array.from(document.querySelectorAll('#admMarksEntryList .att-mk-grid')).map(r => ({
-      studentId: r.dataset.studentId,
-      score: r.querySelector('.mk-score').value.trim(),
-      remarks: r.querySelector('.mk-rem').value.trim()
-    }));
-    const res = await runAdminMutation({
-      action: 'save_marks',
-      className: $('admMkClass').value,
-      subject: $('admMkSubject').value,
-      testName: $('admMkTest').value.trim(),
-      maxMarks: $('admMkMax').value.trim(),
-      date: $('admMkDate').value,
-      entries: entries
-    });
-    if ($('admMarksSaveAlert') && res) {
-      if (res.ok) showAlert($('admMarksSaveAlert'), 'ok', res.notice || 'Saved test marks.');
-      else showAlert($('admMarksSaveAlert'), 'error', res.message || 'Could not save test marks.');
-    }
-  });
+  wireMarksEditorDomEvents('adm', currentAdminMarksScope);
 
   // -------------------------------------------------------------------------
   // TEACHER PORTAL (Attendance + Auto Teacher Attendance + Marks + Manage Students)
@@ -2639,7 +3746,12 @@
 
   document.querySelectorAll('#attTeacherTabs [data-teacher-tab]').forEach(btn => {
     btn.addEventListener('click', () => {
-      tTab = btn.dataset.teacherTab;
+      const nextTab = btn.dataset.teacherTab;
+      if (nextTab === tTab) return;
+      if (!confirmDiscardIfDirty('switch tabs')) return;
+      tAttDirty = false;
+      tMkState.dirty = false;
+      tTab = nextTab;
       clearTeacherAlerts();
       renderTeacherView();
     });
@@ -2730,26 +3842,54 @@
   function renderTeacherQuickSwitcher(classes) {
     const card = $('tQuickSwitchCard');
     const pills = $('tQuickAssignPills');
+    const lblEl = $('tQuickSwitchLabel');
     if (!card || !pills) return;
     pills.replaceChildren();
-    const pairs = [];
-    classes.forEach(c => {
-      (c.subjects || []).forEach(sub => {
-        pairs.push({className: c.name, subject: sub, dailyOnly: isDailyOnlyBatch(c)});
-      });
-    });
 
-    if (!portalData.activeTeacher || pairs.length <= 1) {
+    if (!portalData || !portalData.activeTeacher) {
       card.hidden = true;
       return;
     }
+
+    const pairs = [];
+    classes.forEach(c => {
+      (c.subjects || []).forEach(sub => {
+        const cnt = (c.students || []).filter(s => (s.subjects || []).indexOf(sub) !== -1).length;
+        pairs.push({className: c.name, subject: sub, dailyOnly: isDailyOnlyBatch(c), count: cnt});
+      });
+    });
+
+    if (!pairs.length) {
+      card.hidden = true;
+      return;
+    }
+
     card.hidden = false;
+    if (pairs.length === 1) {
+      const p = pairs[0];
+      if (lblEl) lblEl.textContent = 'Assigned Class:';
+      const badge = el('div', 'att-single-class-badge');
+      const titleText = p.dailyOnly ? p.className : (p.className + ' · ' + p.subject);
+      badge.append(
+        el('span', '', titleText),
+        el('span', 'att-single-class-cnt', p.count + (p.count === 1 ? ' Student' : ' Students'))
+      );
+      pills.append(badge);
+      return;
+    }
+
+    if (lblEl) lblEl.textContent = 'Switch Class (' + pairs.length + '):';
     pairs.forEach(p => {
       const active = p.className === tClass && p.subject === tSubject;
-      const lbl = p.dailyOnly ? p.className : (p.className.replace(' · Winter Crash Course', '') + ' · ' + p.subject);
+      const shortCls = p.className.replace(' · Winter Crash Course', '');
+      const lbl = (p.dailyOnly ? shortCls : (shortCls + ' · ' + p.subject)) + ' (' + p.count + ')';
       const b = el('button', 'att-pill' + (active ? ' is-active' : ''), lbl);
       b.type = 'button';
       b.addEventListener('click', () => {
+        if (active) return;
+        if (!confirmDiscardIfDirty('switch classes')) return;
+        tAttDirty = false;
+        tMkState.dirty = false;
         tClass = p.className;
         tSubject = p.subject;
         rememberSelection(tClass, tSubject);
@@ -2760,6 +3900,21 @@
     });
   }
 
+  function teacherTabSubheadingText(me) {
+    if (tTab === 'marks') {
+      return 'Update an existing test in-place or add a new test.';
+    }
+    if (tTab === 'students') {
+      return 'Manage students enrolled in your assigned subject.';
+    }
+    if (tTab === 'mylog') {
+      return 'Logged automatically each time you save daily class attendance.';
+    }
+    return me
+      ? ((me.subjectsText ? (me.subjectsText + ' · ') : '') + 'Tap P (Present) or A (Absent), then press Save Attendance.')
+      : 'Tap P (Present) or A (Absent) — all start P by default — then press Save Attendance.';
+  }
+
   function renderTeacherView() {
     if (!portalData) return;
     const me = portalData.activeTeacher || null;
@@ -2768,12 +3923,10 @@
 
     if (me) {
       $('attTeacherHeading').textContent = formatTeacherLabel(me);
-      $('attTeacherSubheading').textContent = (me.subjectsText ? (me.subjectsText + ' · ') : '') +
-        'Tap P (Present) or A (Absent) for each student and press Save Attendance (your teacher attendance is marked automatically).';
     } else {
-      $('attTeacherHeading').textContent = 'Mark Attendance & Subject Marks';
-      $('attTeacherSubheading').textContent = 'Tap P (Present) or A (Absent) for each student — all start P by default — then press Save Attendance.';
+      $('attTeacherHeading').textContent = 'Mark Attendance & Test Marks';
     }
+    $('attTeacherSubheading').textContent = teacherTabSubheadingText(me);
 
     const hasMyLog = Boolean(me) || unlockedRole === 'admin';
     if ($('tMyLogTabBtn')) $('tMyLogTabBtn').hidden = !hasMyLog;
@@ -2810,11 +3963,55 @@
     else if (tTab === 'mylog') renderTeacherMyLogTab();
   }
 
+  function isAttendanceDateSavedForViewer(iso, cObj, subject, me) {
+    if (!portalData) return false;
+    if (me) {
+      return (portalData.teacherAttendance || []).some(ta =>
+        ta.date === iso && ta.className === cObj.name && ta.subject === subject && ta.teacherId === me.id
+      );
+    }
+    return Boolean(findRecord(iso, cObj.name, subject));
+  }
+
+  function renderQuickAttendanceDates(cObj, subject, me) {
+    const bar = $('attQuickDateBar');
+    if (!bar || !cObj) return;
+    bar.replaceChildren();
+    const dates = recentWorkingDates(cObj, 5);
+    if (!dates.length) {
+      bar.hidden = true;
+      return;
+    }
+    bar.hidden = false;
+    const todayIso = currentTodayIso();
+    bar.append(el('span', 'att-quick-dates-label', 'Quick Date:'));
+    dates.forEach(iso => {
+      const active = iso === tDate;
+      const saved = isAttendanceDateSavedForViewer(iso, cObj, subject, me);
+      const sp = shortDateParts(iso);
+      const label = iso === todayIso ? ('Today · ' + sp.dayMonth) : (sp.weekday + ' · ' + sp.dayMonth);
+      const btn = el('button', 'att-qdate-chip' + (active ? ' is-active' : '') + (saved ? ' is-saved' : ''));
+      btn.type = 'button';
+      btn.append(el('span', '', label));
+      if (saved) btn.append(el('span', 'q-chk', '✓'));
+      btn.addEventListener('click', () => {
+        if (iso === tDate) return;
+        if (!confirmDiscardIfDirty('switch dates')) return;
+        tAttDirty = false;
+        tDate = iso;
+        clearTeacherAlerts();
+        renderTeacherView();
+      });
+      bar.append(btn);
+    });
+  }
+
   function renderTeacherAttendanceTab(classes) {
     const dateInput = $('attMarkDate');
     const classSel = $('attMarkClass');
     const subjSel = $('attMarkSubject');
     const tchrSel = $('attMarkTeacher');
+    const me = portalData.activeTeacher || null;
 
     dateInput.value = tDate;
     classSel.replaceChildren();
@@ -2822,6 +4019,7 @@
       classSel.append(new Option('No classes assigned yet', ''));
       subjSel.replaceChildren(new Option('—', ''));
       if (tchrSel) tchrSel.replaceChildren(new Option('—', ''));
+      if ($('attQuickDateBar')) $('attQuickDateBar').hidden = true;
       $('attMarkRollWrap').hidden = true;
       showAlert($('attMarkHolidayNotice'), 'warn', 'No classes or students available yet. Open "3. Students" to add students.');
       return;
@@ -2832,8 +4030,18 @@
     const dailyOnly = isDailyOnlyBatch(cObj);
     subjSel.replaceChildren();
     (cObj.subjects || []).forEach(s => subjSel.append(new Option(s, s, s === tSubject, s === tSubject)));
-    if ($('attMarkSubjectWrap')) $('attMarkSubjectWrap').hidden = dailyOnly;
-    if ($('attTeacherControlsGrid')) $('attTeacherControlsGrid').classList.toggle('is-four', !dailyOnly);
+
+    // Hide redundant Class, Subject & disabled Teacher dropdowns when a personal teacher is logged in!
+    const hideRedundantSelectors = Boolean(me);
+    if ($('attMarkClassWrap')) $('attMarkClassWrap').hidden = hideRedundantSelectors;
+    if ($('attMarkSubjectWrap')) $('attMarkSubjectWrap').hidden = hideRedundantSelectors || dailyOnly;
+    if ($('attMarkTeacherWrap')) $('attMarkTeacherWrap').hidden = hideRedundantSelectors;
+    if ($('attTeacherControlsGrid')) {
+      $('attTeacherControlsGrid').classList.toggle('is-single', hideRedundantSelectors);
+      $('attTeacherControlsGrid').classList.toggle('is-four', !hideRedundantSelectors && !dailyOnly);
+    }
+
+    renderQuickAttendanceDates(cObj, tSubject, me);
 
     const rec = findRecord(tDate, tClass, tSubject);
     const parsedNote = parseRecordTeacherAndTopic(rec && rec.note ? rec.note : '');
@@ -2855,18 +4063,39 @@
 
     showAlert($('attMarkHolidayNotice'), '', '');
     $('attMarkRollWrap').hidden = false;
-    const me = portalData.activeTeacher || null;
     const myTeacherLog = me
       ? ((portalData.teacherAttendance || []).find(ta =>
           ta.date === tDate && ta.className === tClass && ta.subject === tSubject && ta.teacherId === me.id
         ) || null)
       : null;
     tHasSavedRecord = me ? Boolean(myTeacherLog) : Boolean(rec);
-    tAbsentSet = new Set(rec ? rec.absentIds : []);
-    $('attMarkNote').value = me
-      ? (myTeacherLog ? (myTeacherLog.topic || '') : '')
-      : (rec && rec.topic !== undefined ? rec.topic : parsedNote.topic);
+    if (!tAttDirty) {
+      tAbsentSet = new Set(rec ? rec.absentIds : []);
+      $('attMarkNote').value = me
+        ? (myTeacherLog ? (myTeacherLog.topic || '') : '')
+        : (rec && rec.topic !== undefined ? rec.topic : parsedNote.topic);
+    }
     renderTeacherTapList(cObj);
+  }
+
+  function refreshTeacherAttStateBadge() {
+    const badge = $('attSavedState');
+    const saveBtn = $('attSaveBtn');
+    if (badge) {
+      if (tAttDirty) {
+        badge.className = 'att-state-pill is-dirty';
+        badge.textContent = '● Unsaved changes — press Save below';
+      } else if (tHasSavedRecord) {
+        badge.className = 'att-state-pill is-saved';
+        badge.textContent = '✓ Attendance Saved';
+      } else {
+        badge.className = 'att-state-pill is-neutral';
+        badge.textContent = 'Not saved for this date yet';
+      }
+    }
+    if (saveBtn && !busy) {
+      saveBtn.textContent = tHasSavedRecord ? 'Update Attendance' : 'Save Attendance';
+    }
   }
 
   function renderTeacherTapList(cObj) {
@@ -2886,7 +4115,7 @@
       el('span', 'cnt-chip a', absentCount + ' Absent')
     );
 
-    $('attSavedState').textContent = tHasSavedRecord ? '✓ Student & Teacher Attendance Recorded (tap Save to update)' : '';
+    refreshTeacherAttStateBadge();
     $('attResetPresentBtn').hidden = absentCount === 0;
     $('attClearDateBtn').hidden = !tHasSavedRecord;
 
@@ -2910,6 +4139,7 @@
       pBtn.addEventListener('click', () => {
         if (tAbsentSet.has(stu.id)) {
           tAbsentSet.delete(stu.id);
+          tAttDirty = true;
           if ($('tAttSaveAlert')) showAlert($('tAttSaveAlert'), '', '');
           renderTeacherTapList(cls);
         }
@@ -2922,6 +4152,7 @@
       aBtn.addEventListener('click', () => {
         if (!tAbsentSet.has(stu.id)) {
           tAbsentSet.add(stu.id);
+          tAttDirty = true;
           if ($('tAttSaveAlert')) showAlert($('tAttSaveAlert'), '', '');
           renderTeacherTapList(cls);
         }
@@ -2933,13 +4164,29 @@
     });
   }
 
+  $('attMarkNote').addEventListener('input', () => {
+    tAttDirty = true;
+    if ($('tAttSaveAlert')) showAlert($('tAttSaveAlert'), '', '');
+    refreshTeacherAttStateBadge();
+  });
+
   $('attMarkDate').addEventListener('change', e => {
+    if (!confirmDiscardIfDirty('change date')) {
+      e.target.value = tDate;
+      return;
+    }
+    tAttDirty = false;
     tDate = e.target.value;
     clearTeacherAlerts();
     renderTeacherView();
   });
 
   $('attMarkClass').addEventListener('change', e => {
+    if (!confirmDiscardIfDirty('switch class')) {
+      e.target.value = tClass;
+      return;
+    }
+    tAttDirty = false;
     tClass = e.target.value;
     const cls = classesForTeacherPortal().find(c => c.name === tClass);
     tSubject = cls && cls.subjects[0] ? cls.subjects[0] : '';
@@ -2949,6 +4196,11 @@
   });
 
   $('attMarkSubject').addEventListener('change', e => {
+    if (!confirmDiscardIfDirty('switch subject')) {
+      e.target.value = tSubject;
+      return;
+    }
+    tAttDirty = false;
     tSubject = e.target.value;
     rememberSelection(tClass, tSubject);
     clearTeacherAlerts();
@@ -2957,12 +4209,14 @@
 
   $('attResetPresentBtn').addEventListener('click', () => {
     tAbsentSet.clear();
+    tAttDirty = true;
     if ($('tAttSaveAlert')) showAlert($('tAttSaveAlert'), '', '');
     renderTeacherTapList();
   });
 
   async function submitTeacherMark(clearFlag) {
     if (busy || !portalData) return;
+    if (clearFlag && !window.confirm('Clear saved attendance record for ' + humanDate(tDate) + '?')) return;
     busy = true;
     const saveBtn = $('attSaveBtn');
     const attAlertBox = $('tAttSaveAlert') || $('attTeacherAlert');
@@ -2992,13 +4246,14 @@
 
     busy = false;
     saveBtn.disabled = false;
-    saveBtn.textContent = 'Save Attendance';
 
     if (!res || !res.ok) {
+      refreshTeacherAttStateBadge();
       showAlert(attAlertBox, 'error', (res && res.message) || 'Could not save attendance.');
       return;
     }
 
+    tAttDirty = false;
     pClass = tClass;
     pSubject = tSubject;
     applyPortalData(res, false);
@@ -3020,19 +4275,30 @@
   $('attSaveBtn').addEventListener('click', () => submitTeacherMark(false));
   $('attClearDateBtn').addEventListener('click', () => submitTeacherMark(true));
 
-  // Teacher Tab 2: Easy Test / Exam Marks Entry (Date, Total Marks, Marks Obtained)
+  // Teacher Tab 2: Foolproof Test / Exam Marks Update & Entry
+  function currentTeacherMarksScope() {
+    const classes = classesForTeacherPortal();
+    const cObj = classes.find(c => c.name === tClass) || classes[0] || null;
+    const me = (portalData && portalData.activeTeacher) || null;
+    return {cObj, subject: tSubject, viewerTeacher: me};
+  }
+
   function renderTeacherMarksTab(classes) {
     const clsSel = $('tMkClass');
     const subSel = $('tMkSubject');
+    const me = (portalData && portalData.activeTeacher) || null;
+    const dom = getMarksDomConfig('t');
     clsSel.replaceChildren();
     subSel.replaceChildren();
+
+    if ($('tMarksCoordControls')) {
+      $('tMarksCoordControls').hidden = Boolean(me);
+    }
 
     if (!classes.length) {
       clsSel.append(new Option('No classes assigned', ''));
       subSel.append(new Option('—', ''));
-      $('tMarksEntryList').replaceChildren(el('div', 'att-empty', 'Add students in "3. Students" first.'));
-      $('tExistingTestsBar').hidden = true;
-      $('tDeleteTestBtn').hidden = true;
+      renderMarksEditorPanel(dom, null, '', me);
       return;
     }
 
@@ -3041,153 +4307,23 @@
     const dailyOnly = isDailyOnlyBatch(cObj);
     (cObj.subjects || []).forEach(s => subSel.append(new Option(s, s, s === tSubject, s === tSubject)));
     if ($('tMkSubjectWrap')) $('tMkSubjectWrap').hidden = dailyOnly;
-    if ($('tMarksControlsGrid')) $('tMarksControlsGrid').classList.toggle('is-five', !dailyOnly);
-    if ($('tMarksControlsGrid')) $('tMarksControlsGrid').classList.toggle('is-four', dailyOnly);
-
-    if (!$('tMkDate').value) {
-      $('tMkDate').value = portalData.today || new Date().toISOString().slice(0, 10);
+    if ($('tMarksCardHeading')) {
+      $('tMarksCardHeading').textContent = dailyOnly
+        ? ('Test & Exam Marks — ' + cObj.name)
+        : ('Test & Exam Marks — ' + tSubject);
     }
-
-    renderTeacherMarksRoster(cObj, tSubject);
-  }
-
-  function renderTeacherMarksRoster(cObj, subject) {
-    const existingBar = $('tExistingTestsBar');
-    const dailyOnly = isDailyOnlyBatch(cObj);
-    const me = portalData.activeTeacher || null;
-    const seenTests = [];
-    (portalData.marks || []).forEach(m => {
-      if (dailyOnly && me && m.teacherId && m.teacherId !== me.id) return;
-      if (m.className === cObj.name && m.subject === subject && !seenTests.some(t => t.testName.toLowerCase() === m.testName.toLowerCase())) {
-        seenTests.push({testName: m.testName, maxMarks: m.maxMarks || '', date: m.date || ''});
-      }
-    });
-    seenTests.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-
-    existingBar.replaceChildren();
-    const curTestInput = $('tMkTest').value.trim();
-    const matchedSaved = curTestInput
-      ? seenTests.find(t => t.testName.toLowerCase() === curTestInput.toLowerCase())
-      : null;
-    tLoadedExistingTest = matchedSaved ? matchedSaved.testName : '';
-    $('tDeleteTestBtn').hidden = !tLoadedExistingTest;
-
-    if (seenTests.length) {
-      existingBar.hidden = false;
-      existingBar.append(el('span', '', 'Saved Tests (tap to view or edit):'));
-      seenTests.forEach(t => {
-        const isCurrent = tLoadedExistingTest && t.testName.toLowerCase() === tLoadedExistingTest.toLowerCase();
-        const dtPart = t.date ? (' · ' + shortDateParts(t.date).dayMonth) : '';
-        const mxPart = t.maxMarks ? (' (Total ' + t.maxMarks + ')') : '';
-        const chip = el('button', 'att-filter-chip' + (isCurrent ? ' is-active' : ''), t.testName + dtPart + mxPart);
-        chip.type = 'button';
-        chip.addEventListener('click', () => {
-          $('tMkTest').value = t.testName;
-          $('tMkMax').value = t.maxMarks;
-          if (t.date) $('tMkDate').value = t.date;
-          renderTeacherMarksRoster(cObj, subject);
-        });
-        existingBar.append(chip);
-      });
-    } else {
-      existingBar.hidden = true;
+    renderMarksEditorPanel(dom, cObj, tSubject, me);
+    if ($('tMarksCardSub')) {
+      $('tMarksCardSub').hidden = Boolean($('tTestPickerSection') && !$('tTestPickerSection').hidden);
     }
-
-    const box = $('tMarksEntryList');
-    box.replaceChildren();
-    const enrolled = (cObj.students || []).filter(s => s.subjects.indexOf(subject) !== -1);
-    if (!enrolled.length) {
-      box.append(el('div', 'att-empty', 'No students listed in this subject yet. Open "3. Students" to add students.'));
-      return;
-    }
-
-    const head = el('div', 'att-tmk-head');
-    head.append(
-      el('span', '', '#'),
-      el('span', '', 'Student Name'),
-      el('span', '', 'Marks Obtained'),
-      el('span', '', 'Remark (Optional)')
-    );
-    box.append(head);
-
-    const curMaxStr = $('tMkMax').value.trim();
-    const testKey = curTestInput.toLowerCase();
-
-    enrolled.forEach((stu, idx) => {
-      const existing = testKey
-        ? (portalData.marks || []).find(m =>
-            m.className === cObj.name &&
-            m.subject === subject &&
-            m.testName.toLowerCase() === testKey &&
-            m.studentId === stu.id &&
-            !(dailyOnly && me && m.teacherId && m.teacherId !== me.id)
-          )
-        : null;
-
-      const row = el('div', 'att-tmk-row');
-      row.dataset.studentId = stu.id;
-      row.dataset.studentName = stu.name;
-
-      const numSpan = el('span', 'att-tap-num', String(idx + 1).padStart(2, '0'));
-      const nmStrong = el('strong', '', stu.name);
-      nmStrong.style.fontSize = '14px';
-      const ctxTag = studentContextTagText(stu);
-      if (ctxTag) nmStrong.append(el('span', 'att-grade-tag', ctxTag));
-
-      const scoreWrap = el('div', 'att-tmk-score-wrap');
-      const scInp = document.createElement('input');
-      scInp.type = 'text';
-      scInp.inputMode = 'decimal';
-      scInp.className = 'tmk-score';
-      scInp.placeholder = 'Marks';
-      scInp.value = existing ? existing.score : '';
-
-      const ofSpan = el('span', 'att-tmk-of', curMaxStr ? ('/ ' + curMaxStr) : '');
-      const liveBadgeWrap = el('span');
-
-      function refreshLiveScoreState() {
-        const mxVal = $('tMkMax').value.trim();
-        ofSpan.textContent = mxVal ? ('/ ' + mxVal) : '';
-        liveBadgeWrap.replaceChildren();
-        scInp.classList.remove('is-over');
-        const raw = scInp.value.trim();
-        if (!raw) return;
-        if (/^(ab|absent)$/i.test(raw)) {
-          liveBadgeWrap.append(el('span', 'att-status-word a', 'AB'));
-          return;
-        }
-        const sNum = Number(raw);
-        const mNum = Number(mxVal);
-        if (Number.isFinite(sNum) && Number.isFinite(mNum) && mNum > 0) {
-          if (sNum > mNum || sNum < 0) {
-            scInp.classList.add('is-over');
-          } else {
-            const pct = Math.round((sNum / mNum) * 100);
-            const cls = pct >= 80 ? 'pct-pill good' : pct < 50 ? 'pct-pill low' : 'pct-pill';
-            liveBadgeWrap.append(el('span', cls, pct + '%'));
-          }
-        }
-      }
-
-      scInp.addEventListener('input', () => {
-        if ($('tMarksSaveAlert')) showAlert($('tMarksSaveAlert'), '', '');
-        refreshLiveScoreState();
-      });
-      refreshLiveScoreState();
-      scoreWrap.append(scInp, ofSpan, liveBadgeWrap);
-
-      const rmInp = document.createElement('input');
-      rmInp.type = 'text';
-      rmInp.className = 'att-tmk-rem tmk-rem';
-      rmInp.placeholder = 'Remark (optional)';
-      rmInp.value = existing ? (existing.remarks || '') : '';
-
-      row.append(numSpan, nmStrong, scoreWrap, rmInp);
-      box.append(row);
-    });
   }
 
   $('tMkClass').addEventListener('change', e => {
+    if (tMkState.dirty && !window.confirm('Discard unsaved mark changes and switch Class / Batch?')) {
+      e.target.value = tClass;
+      return;
+    }
+    tMkState.dirty = false;
     tClass = e.target.value;
     const cls = classesForTeacherPortal().find(c => c.name === tClass);
     tSubject = cls && cls.subjects[0] ? cls.subjects[0] : '';
@@ -3197,132 +4333,25 @@
   });
 
   $('tMkSubject').addEventListener('change', e => {
+    if (tMkState.dirty && !window.confirm('Discard unsaved mark changes and switch Subject?')) {
+      e.target.value = tSubject;
+      return;
+    }
+    tMkState.dirty = false;
     tSubject = e.target.value;
     rememberSelection(tClass, tSubject);
     clearTeacherAlerts();
     renderTeacherView();
   });
 
-  $('tMkMax').addEventListener('input', () => {
-    const mxVal = $('tMkMax').value.trim();
-    document.querySelectorAll('#tMarksEntryList .att-tmk-row').forEach(r => {
-      const inp = r.querySelector('.tmk-score');
-      if (inp) inp.dispatchEvent(new Event('input'));
-      const ofEl = r.querySelector('.att-tmk-of');
-      if (ofEl) ofEl.textContent = mxVal ? ('/ ' + mxVal) : '';
-    });
-  });
-
-  $('tMkTest').addEventListener('input', () => {
-    const cObj = classesForTeacherPortal().find(c => c.name === tClass);
-    if (cObj) renderTeacherMarksRoster(cObj, tSubject);
-  });
-
-  $('tNewTestClearBtn').addEventListener('click', () => {
-    $('tMkTest').value = '';
-    $('tMkMax').value = '';
-    $('tMkDate').value = portalData.today || new Date().toISOString().slice(0, 10);
-    tLoadedExistingTest = '';
-    clearTeacherAlerts();
-    const cObj = classesForTeacherPortal().find(c => c.name === tClass);
-    if (cObj) renderTeacherMarksRoster(cObj, tSubject);
-    $('tMkMax').focus();
-  });
-
-  $('tSaveMarksBtn').addEventListener('click', async () => {
-    if (busy || !portalData) return;
-    const mkAlertBox = $('tMarksSaveAlert') || $('attTeacherAlert');
-    const maxMarks = $('tMkMax').value.trim();
-    const dateVal = $('tMkDate').value || portalData.today || new Date().toISOString().slice(0, 10);
-    if (!maxMarks || Number(maxMarks) <= 0) {
-      showAlert(mkAlertBox, 'error', 'Please enter Total Marks (e.g. 20, 50, 80) before saving.');
-      $('tMkMax').focus();
-      return;
-    }
-
-    let testName = $('tMkTest').value.trim();
-    if (!testName) {
-      const dp = shortDateParts(dateVal);
-      const me = portalData.activeTeacher || null;
-      const subPrefix = (isDailyOnlySubjectName(tSubject) && me && me.subjectsText) ? (me.subjectsText + ' · ') : '';
-      testName = subPrefix + 'Test (' + dp.dayMonth + ')';
-      $('tMkTest').value = testName;
-    }
-
-    const rows = Array.from(document.querySelectorAll('#tMarksEntryList .att-tmk-row'));
-    const numMax = Number(maxMarks);
-    const entries = [];
-    for (const r of rows) {
-      const sc = r.querySelector('.tmk-score').value.trim();
-      const rm = r.querySelector('.tmk-rem').value.trim();
-      if (sc && !/^(ab|absent)$/i.test(sc)) {
-        const sNum = Number(sc);
-        if (!Number.isFinite(sNum) || sNum < 0 || sNum > numMax) {
-          showAlert(mkAlertBox, 'error', 'Check marks for ' + r.dataset.studentName + ': "' + sc + '" must be between 0 and Total Marks (' + maxMarks + '), or AB.');
-          return;
-        }
-      }
-      entries.push({studentId: r.dataset.studentId, score: sc, remarks: rm});
-    }
-
-    busy = true;
-    $('tSaveMarksBtn').disabled = true;
-    $('tSaveMarksBtn').textContent = 'Saving...';
-    clearTeacherAlerts();
-
-    const res = await apiPost({
-      action: 'save_marks',
-      code: activeCode,
-      className: tClass,
-      subject: tSubject,
-      date: dateVal,
-      maxMarks: maxMarks,
-      testName: testName,
-      entries: entries
-    });
-
-    busy = false;
-    $('tSaveMarksBtn').disabled = false;
-    $('tSaveMarksBtn').textContent = 'Save Marks';
-
-    if (!res || !res.ok) {
-      showAlert(mkAlertBox, 'error', (res && res.message) || 'Could not save marks.');
-      return;
-    }
-    if (res.savedTestName) $('tMkTest').value = res.savedTestName;
-    applyPortalData(res, false);
-    showAlert(mkAlertBox, 'ok', res.notice || 'Saved test marks.');
-  });
-
-  $('tDeleteTestBtn').addEventListener('click', async () => {
-    if (busy || !tLoadedExistingTest) return;
-    if (!window.confirm('Delete all saved marks for "' + tLoadedExistingTest + '"?')) return;
-    const mkAlertBox = $('tMarksSaveAlert') || $('attTeacherAlert');
-    busy = true;
-    clearTeacherAlerts();
-    const res = await apiPost({
-      action: 'delete_test_marks',
-      code: activeCode,
-      className: tClass,
-      subject: tSubject,
-      testName: tLoadedExistingTest
-    });
-    busy = false;
-    if (!res || !res.ok) {
-      showAlert(mkAlertBox, 'error', (res && res.message) || 'Could not delete test.');
-      return;
-    }
-    $('tMkTest').value = '';
-    $('tMkMax').value = '';
-    applyPortalData(res, false);
-    showAlert(mkAlertBox, 'ok', res.notice || 'Deleted test marks.');
-  });
+  wireMarksEditorDomEvents('t', currentTeacherMarksScope);
 
   // Teacher Tab 3: Add or Remove Students in Teacher's Subject List
   function renderTeacherStudentsTab(classes) {
     const clsSel = $('tStuClass');
     const subSel = $('tStuSubject');
     const box = $('tStudentsRosterBox');
+    const me = (portalData && portalData.activeTeacher) || null;
     clsSel.replaceChildren();
     subSel.replaceChildren();
     box.replaceChildren();
@@ -3337,10 +4366,13 @@
     classes.forEach(c => clsSel.append(new Option(c.name, c.name, c.name === tClass, c.name === tClass)));
     const cObj = classes.find(c => c.name === tClass) || classes[0];
     const dailyOnly = isDailyOnlyBatch(cObj);
-    const availSubs = (portalData.activeTeacher ? cObj.subjects : (cObj.allSubjects || cObj.subjects)) || [];
+    const availSubs = (me ? cObj.subjects : (cObj.allSubjects || cObj.subjects)) || [];
     availSubs.forEach(s => subSel.append(new Option(s, s, s === tSubject, s === tSubject)));
+    if ($('tStuSelectGrid')) {
+      $('tStuSelectGrid').hidden = Boolean(me);
+      $('tStuSelectGrid').style.gridTemplateColumns = dailyOnly ? '1fr' : '1fr 1fr';
+    }
     if ($('tStuSubjectWrap')) $('tStuSubjectWrap').hidden = dailyOnly;
-    if ($('tStuSelectGrid')) $('tStuSelectGrid').style.gridTemplateColumns = dailyOnly ? '1fr' : '1fr 1fr';
 
     const scopeTitle = dailyOnly ? cObj.name : (cObj.name + ' · ' + tSubject);
     $('tStuAddHeading').textContent = 'Add Student(s) to ' + scopeTitle;
@@ -3510,7 +4542,8 @@
       el('th', 'col-left', 'Class / Batch'),
       el('th', 'col-left', 'Subject'),
       el('th', '', 'Student Attendance'),
-      el('th', 'col-left', 'Topic Covered')
+      el('th', 'col-left', 'Topic Covered'),
+      el('th', '', 'Action')
     );
     thead.append(hr);
 
@@ -3522,13 +4555,27 @@
       dtTd.textContent = humanDate(l.date);
       const stTd = el('td');
       stTd.append(makePctBadge(Number(l.presentCount) || 0, Number(l.totalCount) || 0));
+      const actTd = el('td');
+      const openBtn = el('button', 'att-sm-btn', 'View / Edit');
+      openBtn.type = 'button';
+      openBtn.addEventListener('click', () => {
+        tDate = l.date;
+        if (l.className) tClass = l.className;
+        if (l.subject) tSubject = l.subject;
+        tAttDirty = false;
+        tTab = 'attendance';
+        clearTeacherAlerts();
+        renderTeacherView();
+      });
+      actTd.append(openBtn);
       tr.append(
         el('td', 'col-idx', String(idx + 1).padStart(2, '0')),
         dtTd,
         el('td', 'col-left', l.className || '—'),
         el('td', 'col-left', formatTeacherLogSubject(l)),
         stTd,
-        el('td', 'col-left', l.topic || '—')
+        el('td', 'col-left', l.topic || '—'),
+        actTd
       );
       tbody.append(tr);
     });
@@ -4245,16 +5292,26 @@
   }
 
   function renderMarksSingleSubjectMatrix(cObj, subject, wrap, titleBox) {
+    const dailyOnly = isDailyOnlyBatch(cObj) || isDailyOnlySubjectName(subject);
     const subMarks = (portalData.marks || []).filter(m => m.className === cObj.name && m.subject === subject);
     const tests = [];
+    const allTeachers = getTeachers();
     subMarks.forEach(m => {
-      if (!tests.some(t => t.testName.toLowerCase() === m.testName.toLowerCase())) {
-        tests.push({testName: m.testName, maxMarks: m.maxMarks || '', date: m.date || ''});
+      const key = makeMarksTestKey(m.testName, m.teacherId, dailyOnly);
+      if (!tests.some(t => t.key === key)) {
+        const tObj = m.teacherId ? (allTeachers.find(x => x.id === m.teacherId) || null) : null;
+        tests.push({
+          key: key,
+          testName: m.testName,
+          maxMarks: m.maxMarks || '',
+          date: m.date || '',
+          teacherId: m.teacherId || '',
+          teacherName: tObj ? tObj.name : ''
+        });
       }
     });
     tests.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
 
-    const dailyOnly = isDailyOnlyBatch(cObj) || isDailyOnlySubjectName(subject);
     titleBox.append(
       el('strong', '', dailyOnly ? (cObj.name + ' · Test Marks') : (cObj.name + ' · ' + subject + ' · Test Marks')),
       el('span', '', '  · ' + tests.length + (tests.length === 1 ? ' test' : ' tests'))
@@ -4279,7 +5336,11 @@
     tests.forEach(t => {
       const th = el('th');
       const box = el('div', 'att-date-head');
-      const subMeta = [t.maxMarks ? 'Max ' + t.maxMarks : '', t.date ? shortDateParts(t.date).dayMonth : ''].filter(Boolean).join(' · ');
+      const subMeta = [
+        dailyOnly && t.teacherName ? t.teacherName : '',
+        t.maxMarks ? 'Max ' + t.maxMarks : '',
+        t.date ? shortDateParts(t.date).dayMonth : ''
+      ].filter(Boolean).join(' · ');
       box.append(el('b', '', t.testName), el('small', '', subMeta || 'TEST'));
       th.append(box);
       hRow.append(th);
@@ -4296,7 +5357,7 @@
       let sObt = 0, sMax = 0;
       const testCells = tests.map(t => {
         const td = el('td');
-        const entry = subMarks.find(m => m.studentId === stu.id && m.testName.toLowerCase() === t.testName.toLowerCase());
+        const entry = subMarks.find(m => m.studentId === stu.id && makeMarksTestKey(m.testName, m.teacherId, dailyOnly) === t.key);
         if (!entry) { td.append(el('span', 'badge-na', '—')); return td; }
         const p = parseNumericScore(entry.score, entry.maxMarks);
         if (p && !p.absent && !p.textOnly) { sObt += p.score; sMax += p.max; }
