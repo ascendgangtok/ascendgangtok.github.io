@@ -1207,48 +1207,39 @@
     $('attCodeInput').inputMode = 'text';
 
     if (authRole === 'admin') {
-      $('attAuthEyebrow').textContent = 'INSTITUTE ADMIN';
-      $('attAuthTitle').textContent = 'Admin Login';
-      if ($('attAuthSubtitle')) $('attAuthSubtitle').textContent = 'Manage students, mobile numbers, 4-digit PINs, teachers, attendance, and marks.';
+      $('attAuthTitle').textContent = 'Attendance & Marks';
       $('attAuthLabel').textContent = 'Admin PIN';
       $('attCodeInput').placeholder = 'Enter Admin PIN';
-      $('attAuthSubmit').textContent = 'Open Admin Panel';
+      $('attAuthSubmit').textContent = 'Sign In';
 
       if (configured) {
         $('attAuthForm').hidden = false;
         const st = await getServerStatusCached();
         if (authRole === 'admin' && st && st.ok && st.initialized === false) {
-          $('attAuthTitle').textContent = 'First-Time Admin Setup';
+          $('attAuthTitle').textContent = 'First-Time Setup';
           $('attAuthForm').hidden = true;
           $('attInitForm').hidden = false;
         }
       }
     } else if (authRole === 'teacher') {
-      $('attAuthEyebrow').textContent = 'FACULTY PORTAL';
-      $('attAuthTitle').textContent = 'Teacher Login';
-      if ($('attAuthSubtitle')) $('attAuthSubtitle').textContent = 'Enter your personal 7-character Teacher Code to mark attendance or update test marks.';
-      $('attAuthLabel').textContent = '7-Digit Teacher Code';
-      $('attCodeInput').placeholder = 'e.g. VS12WCC';
-      $('attAuthSubmit').textContent = 'Open Faculty Portal';
+      $('attAuthTitle').textContent = 'Attendance & Marks';
+      $('attAuthLabel').textContent = 'Teacher Code';
+      $('attCodeInput').placeholder = 'Enter teacher code';
+      $('attAuthSubmit').textContent = 'Sign In';
       $('attAuthForm').hidden = false;
     } else {
-      $('attAuthEyebrow').textContent = 'STUDENT & PARENT PORTAL';
-      $('attAuthTitle').textContent = 'Student Attendance & Marks';
-      if ($('attAuthSubtitle')) {
-        $('attAuthSubtitle').textContent = 'Sign in with your registered mobile number (Parent or Student) and 4-digit PIN.';
-      }
+      $('attAuthTitle').textContent = 'Attendance & Marks';
       if ($('attParentPhoneForm')) $('attParentPhoneForm').hidden = false;
       else $('attAuthForm').hidden = false;
 
       if (configured && !demoMode) {
         const st = await getServerStatusCached();
         if (authRole === 'parent' && st && st.ok && Number(st.apiVersion) < 7) {
-          // Graceful fallback during the 30 seconds before Code.gs v7 is saved on script.google.com
           if ($('attParentPhoneForm')) $('attParentPhoneForm').hidden = true;
           $('attAuthForm').hidden = false;
           $('attAuthLabel').textContent = 'Access Code';
           $('attCodeInput').placeholder = 'Enter Access Code';
-          $('attAuthSubmit').textContent = 'View Attendance';
+          $('attAuthSubmit').textContent = 'Sign In';
         }
       }
     }
@@ -1371,20 +1362,20 @@
     const normPhone = normalizeIndianPhone(rawPhone);
     const cleanPin = String(rawPin || '').replace(/\s+/g, '');
     if (!normPhone || normPhone.length < 10) {
-      showAlert($('attAuthAlert'), 'error', 'Please enter your registered 10-digit mobile number.');
+      showAlert($('attAuthAlert'), 'error', 'Enter a valid 10-digit mobile number.');
       if ($('attPhoneInput')) $('attPhoneInput').focus();
       return;
     }
     if (!cleanPin || cleanPin.length < 4) {
-      showAlert($('attAuthAlert'), 'error', 'Please enter your 4-digit Student PIN.');
+      showAlert($('attAuthAlert'), 'error', 'Enter your 4-digit PIN.');
       if ($('attStudentPinInput')) $('attStudentPinInput').focus();
       return;
     }
 
     busy = true;
     const btn = $('attParentLoginSubmit');
-    const prevText = btn ? btn.textContent : 'View My Attendance & Marks';
-    if (btn) { btn.disabled = true; btn.textContent = 'Verifying...'; }
+    const prevText = btn ? btn.textContent : 'Sign In';
+    if (btn) { btn.disabled = true; btn.textContent = 'Signing in...'; }
     showAlert($('attAuthAlert'), '', '');
 
     const res = await apiPost({
@@ -1398,7 +1389,15 @@
     if (btn) { btn.disabled = false; btn.textContent = prevText; }
 
     if (!res || !res.ok) {
-      showAlert($('attAuthAlert'), 'error', (res && res.message) || 'Could not sign in. Please check your mobile number and 4-digit PIN.');
+      let errMsg = 'Incorrect mobile number or PIN.';
+      if (res && res.error === 'phone_not_found') {
+        errMsg = 'Mobile number not registered. Contact office: 77978 98999';
+      } else if (res && res.error === 'invalid_student_pin') {
+        errMsg = 'Incorrect 4-digit PIN.';
+      } else if (res && res.message) {
+        errMsg = res.message;
+      }
+      showAlert($('attAuthAlert'), 'error', errMsg);
       return;
     }
 
@@ -5342,10 +5341,8 @@
       pStudentId = chosen.stu.id;
       pClass = chosen.cls.name;
 
-      $('attParentHeading').textContent = pTab === 'marks'
-        ? ('Test Marks — ' + chosen.stu.name)
-        : ('Attendance & Progress — ' + chosen.stu.name);
-      $('attParentSubheading').textContent = 'Private student portal — showing attendance, subjects, and test marks exclusively for ' + chosen.stu.name + '.';
+      $('attParentHeading').textContent = chosen.stu.name;
+      $('attParentSubheading').textContent = chosen.cls.name;
 
       const sibCard = $('attScopedSiblingCard');
       const sibPills = $('attScopedSiblingPills');
@@ -5495,21 +5492,20 @@
     const topRow = el('div', 'att-profile-top');
     const infoLeft = el('div');
     const profileSubtitle = dailyOnly
-      ? [stu.idNo ? ('ID: ' + stu.idNo) : '', cObj.name, stu.gradeLabel || '', 'Daily Attendance (1-to-1)', stu.optedSubjects ? ('Opted: ' + stu.optedSubjects) : ''].filter(Boolean).join(' · ')
-      : [stu.idNo ? ('ID: ' + stu.idNo) : '', cObj.name, stu.gradeLabel || '', 'Enrolled in: ' + stuSubjects.join(', ')].filter(Boolean).join(' · ');
-    infoLeft.append(
-      el('span', 'eyebrow', isPrivateStudent ? 'PRIVATE STUDENT REPORT CARD' : 'INDIVIDUAL STUDENT RECORD'),
-      el('h2', 'att-profile-name', stu.name),
-      el('div', 'att-profile-sub', profileSubtitle)
-    );
-    const rightBtns = el('div', 'att-btn-group');
+      ? [stu.idNo ? ('ID: ' + stu.idNo) : '', stu.gradeLabel || '', '1-to-1 Tuition', stu.optedSubjects ? ('Subjects: ' + stu.optedSubjects) : ''].filter(Boolean).join(' · ')
+      : [stu.idNo ? ('ID: ' + stu.idNo) : '', stu.gradeLabel || '', 'Subjects: ' + stuSubjects.join(', ')].filter(Boolean).join(' · ');
     if (isPrivateStudent) {
-      let remembered = false;
-      try { remembered = Boolean(localStorage.getItem(STORAGE_STUDENT_DEVICE)); } catch (e) {}
-      if (remembered) {
-        rightBtns.append(el('span', 'att-device-pill', '✓ Phone Remembered'));
-      }
+      infoLeft.append(
+        el('div', 'att-profile-sub', profileSubtitle)
+      );
     } else {
+      infoLeft.append(
+        el('h2', 'att-profile-name', stu.name),
+        el('div', 'att-profile-sub', cObj.name + (profileSubtitle ? (' · ' + profileSubtitle) : ''))
+      );
+    }
+    const rightBtns = el('div', 'att-btn-group');
+    if (!isPrivateStudent) {
       const backBtn = el('button', 'att-sm-btn', '← Back to Full Batch');
       backBtn.type = 'button';
       backBtn.addEventListener('click', () => {
@@ -5518,7 +5514,7 @@
       });
       rightBtns.append(backBtn);
     }
-    const printBtn = el('button', 'att-sm-btn', 'Print Report');
+    const printBtn = el('button', 'att-sm-btn', 'Print');
     printBtn.type = 'button';
     printBtn.addEventListener('click', () => window.print());
     rightBtns.append(printBtn);

@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#ef1c24">
   <link rel="icon" type="image/png" href="../assets/favicon.png">
   <link rel="stylesheet" href="../styles.css">
-  <link rel="stylesheet" href="attendance.css?v=11">
+  <link rel="stylesheet" href="attendance.css?v=12">
 </head>
 <body data-page="attendance">
 <header class="site-header att-header">
@@ -39,43 +39,41 @@
 
 <main class="att-main">
   <div class="shell">
-    <!-- 1. Login / First-Time Admin Setup Card -->
+    <!-- 1. Clean Minimal Portal Sign-In Card -->
     <section class="att-auth-wrap" id="attAuthSection">
       <div class="att-auth-card">
-        <span class="eyebrow" id="attAuthEyebrow">STUDENT &amp; PARENT PORTAL</span>
-        <h1 id="attAuthTitle">Student Attendance &amp; Marks</h1>
-        <p class="att-auth-sub" id="attAuthSubtitle">Sign in with your registered mobile number (Parent or Student) and 4-digit PIN.</p>
+        <h1 id="attAuthTitle">Attendance &amp; Marks</h1>
+
+        <div class="att-role-tabs" id="attRoleSwitchBar" role="tablist" aria-label="Select login type">
+          <button class="att-role-tab is-current" type="button" data-auth-role="parent" id="roleParentLink">Student</button>
+          <button class="att-role-tab" type="button" data-auth-role="teacher" id="roleTeacherLink">Teacher</button>
+          <button class="att-role-tab" type="button" data-auth-role="admin" id="roleAdminLink">Admin</button>
+        </div>
+
         <div id="attAuthAlert" hidden></div>
 
-        <!-- Private Per-Student Phone + 4-Digit PIN + Device Recognition Form -->
+        <!-- Student / Parent Mobile + 4-Digit PIN Form -->
         <form id="attParentPhoneForm" autocomplete="on">
           <label class="att-field">
-            <span>Registered Mobile Number (Parent or Student)</span>
-            <input type="tel" id="attPhoneInput" required maxlength="18" inputmode="numeric" autocomplete="tel" placeholder="e.g. 98328 03362">
+            <span>Mobile Number</span>
+            <input type="tel" id="attPhoneInput" required maxlength="18" inputmode="numeric" autocomplete="tel" placeholder="10-digit mobile number">
           </label>
           <label class="att-field">
-            <span>4-Digit Student PIN</span>
+            <span>4-Digit PIN</span>
             <div class="att-pw-wrap">
               <input type="password" id="attStudentPinInput" required minlength="4" maxlength="8" inputmode="numeric" autocomplete="current-password" placeholder="Enter 4-digit PIN">
               <button class="att-pw-toggle" type="button" id="attToggleStuPinBtn" aria-label="Show or hide PIN">Show</button>
             </div>
           </label>
-          <label class="att-remember-row">
-            <input type="checkbox" id="attRememberDevice" checked>
-            <span>Remember this phone (open directly next time)</span>
-          </label>
-          <button class="btn btn-primary att-auth-submit" type="submit" id="attParentLoginSubmit">View My Attendance &amp; Marks</button>
-          <div class="att-auth-help" id="attNeedPinBox">
-            Need your 4-digit PIN? <a id="attAskPinWhatsappLink" href="https://wa.me/917797898999?text=Hello%20Ascend%20Coaching%20Institute%2C%20please%20share%20my%204-digit%20Student%20Portal%20PIN." target="_blank" rel="noopener">Request on WhatsApp &rarr;</a>
-          </div>
+          <button class="btn btn-primary att-auth-submit" type="submit" id="attParentLoginSubmit">Sign In</button>
         </form>
 
         <!-- Teacher / Admin Single-Code Login Form -->
         <form id="attAuthForm" autocomplete="off" hidden>
           <label class="att-field">
-            <span id="attAuthLabel">Access Code</span>
+            <span id="attAuthLabel">Teacher Code</span>
             <div class="att-pw-wrap">
-              <input type="password" id="attCodeInput" required maxlength="48" autocapitalize="characters" spellcheck="false" placeholder="Enter access code">
+              <input type="password" id="attCodeInput" required maxlength="48" autocapitalize="characters" spellcheck="false" placeholder="Enter code">
               <button class="att-pw-toggle" type="button" id="attTogglePwBtn" aria-label="Show or hide code">Show</button>
             </div>
           </label>
@@ -113,12 +111,6 @@
           </form>
           <div class="att-preview-divider"><span>or test layout on this computer first</span></div>
           <button class="btn btn-outline att-auth-submit" type="button" id="attStartDemoBtn">Open Local Browser Preview (This Device Only)</button>
-        </div>
-
-        <div class="att-auth-switch" id="attRoleSwitchBar">
-          <button class="att-link-btn" type="button" data-auth-role="parent" id="roleParentLink">Student / Parent</button>
-          <button class="att-link-btn" type="button" data-auth-role="teacher" id="roleTeacherLink">Teacher Login</button>
-          <button class="att-link-btn" type="button" data-auth-role="admin" id="roleAdminLink">Admin Login</button>
         </div>
       </div>
     </section>
