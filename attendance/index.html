@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#ef1c24">
   <link rel="icon" type="image/png" href="../assets/favicon.png">
   <link rel="stylesheet" href="../styles.css">
-  <link rel="stylesheet" href="attendance.css?v=12">
+  <link rel="stylesheet" href="attendance.css?v=13">
 </head>
 <body data-page="attendance">
 <header class="site-header att-header">
@@ -39,6 +39,21 @@
 
 <main class="att-main">
   <div class="shell">
+    <!-- Print-Only Official Page-1 Letterhead (replaces sticky header in PDF print) -->
+    <div class="att-print-letterhead" id="attPrintLetterhead" aria-hidden="true">
+      <div class="att-print-brand">
+        <img src="../assets/ascend-logo-header.png" alt="" width="150" height="36">
+        <div>
+          <strong>ASCEND COACHING INSTITUTE</strong>
+          <span>Near Indian Post Office, Daragoan, Tadong, Gangtok - 737102 · 77978 98999</span>
+        </div>
+      </div>
+      <div class="att-print-doc-tag">
+        <strong>Student Progress Report</strong>
+        <span id="attPrintDateStamp">Session 2026–27</span>
+      </div>
+    </div>
+
     <!-- 1. Clean Minimal Portal Sign-In Card -->
     <section class="att-auth-wrap" id="attAuthSection">
       <div class="att-auth-card">
@@ -128,6 +143,7 @@
           <button class="att-mode-tab" type="button" data-admin-tab="codes">3. Codes &amp; Share Links</button>
           <button class="att-mode-tab" type="button" data-admin-tab="holidays">4. Holidays</button>
           <button class="att-mode-tab" type="button" data-admin-tab="marks">5. Test Marks</button>
+          <button class="att-mode-tab" type="button" data-admin-tab="feedback" id="admFeedbackTabBtn">6. Feedback <span class="att-tab-badge" id="admFeedbackBadge" hidden>0</span></button>
         </div>
       </div>
 
@@ -490,6 +506,29 @@
           <div id="admMarksSaveAlert" class="att-below-save-alert" hidden></div>
         </div>
       </div>
+
+      <!-- Admin Tab 6: Parent & Student Feedback / Notes Inbox -->
+      <div id="adminTabFeedback" hidden>
+        <div class="att-card">
+          <div class="att-row-between" style="margin-bottom:14px">
+            <div>
+              <h2 class="att-sec-title" style="margin:0">Parent &amp; Student Feedback Inbox</h2>
+              <p class="att-help-line" id="admFeedbackSummary">Messages, academic doubts, and absence notes sent from private student portals. Replies posted here appear directly on that family's portal.</p>
+            </div>
+            <div class="att-btn-group">
+              <div class="att-batch-filter" style="margin:0" id="admFeedbackFilterBar">
+                <button class="att-filter-chip is-active" type="button" data-fb-filter="all">All</button>
+                <button class="att-filter-chip" type="button" data-fb-filter="unread">Unread</button>
+                <button class="att-filter-chip" type="button" data-fb-filter="replied">Replied</button>
+              </div>
+              <div class="att-search">
+                <input type="search" id="admFeedbackSearch" placeholder="Search student or note..." aria-label="Search feedback">
+              </div>
+            </div>
+          </div>
+          <div id="admFeedbackList"></div>
+        </div>
+      </div>
     </section>
 
     <!-- 3. Teacher Portal (Scoped Personal Login: Attendance + Auto Teacher Attendance + Marks + Manage Students) -->
@@ -705,9 +744,13 @@
           <h1 id="attParentHeading">Student Attendance &amp; Marks</h1>
           <p class="att-help-line" id="attParentSubheading">Track date-wise &amp; subject-wise attendance and test marks.</p>
         </div>
-        <div class="att-mode-tabs" id="attDataTabs">
-          <button class="att-mode-tab is-active" type="button" data-tab="attendance">Attendance</button>
-          <button class="att-mode-tab" type="button" data-tab="marks">Test Marks</button>
+        <div class="att-btn-group" id="attParentTopActions">
+          <div class="att-mode-tabs" id="attDataTabs">
+            <button class="att-mode-tab is-active" type="button" data-tab="attendance">Attendance</button>
+            <button class="att-mode-tab" type="button" data-tab="marks">Test Marks</button>
+          </div>
+          <button class="att-sm-btn" type="button" id="attBackBatchTopBtn" hidden>&larr; Full Batch</button>
+          <button class="att-sm-btn" type="button" id="attPrintReportTopBtn" hidden>Download / Print PDF</button>
         </div>
       </div>
 
@@ -773,7 +816,7 @@
   </div>
 </footer>
 
-<script src="attendance-config.js?v=11"></script>
-<script src="attendance.js?v=11"></script>
+<script src="attendance-config.js?v=13"></script>
+<script src="attendance.js?v=13"></script>
 </body>
 </html>
