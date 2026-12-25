@@ -19,6 +19,8 @@
   const STORAGE_LOCAL_NOTES = 'ascend_att_student_notes_v1';
   const STORAGE_TEACHER_PIN = 'ascend_att_teacher_pin';
   const STORAGE_ADMIN_PIN = 'ascend_att_admin_pin';
+  const STORAGE_CEO_VAULT = 'ascend_att_ceo_vault_v1';
+  const STORAGE_CEO_PIN = 'ascend_att_ceo_pin_v1';
   const STORAGE_LAST_SEL = 'ascend_att_last_selection';
   const STORAGE_DEMO_DB = 'ascend_att_local_preview_db_v7';
   const STORAGE_TEACHERS_LOCAL = 'ascend_att_teachers_local_v2';
@@ -60,12 +62,14 @@
   };
 
   const params = new URLSearchParams(location.search);
-  const reqMode = params.get('mode');
-  let authRole = reqMode === 'admin' ? 'admin' : (reqMode === 'teacher' ? 'teacher' : 'parent');
+  const reqMode = (params.get('mode') || '').toLowerCase();
+  let authRole = (reqMode === 'ceo' || reqMode === 'director')
+    ? 'ceo'
+    : (reqMode === 'admin' ? 'admin' : (reqMode === 'teacher' ? 'teacher' : 'parent'));
   const urlCode = (params.get('code') || '').trim();
   const urlStudentInvite = (params.get('s') || '').trim();
   const urlSync = (params.get('sync') || '').trim();
-  if (urlSync && SYNC_ID_RE.test(urlSync) && authRole !== 'admin' && !GAS_URL_RE.test(String(cfg.ATTENDANCE_API_URL || '').trim())) {
+  if (urlSync && SYNC_ID_RE.test(urlSync) && authRole !== 'admin' && authRole !== 'ceo' && !GAS_URL_RE.test(String(cfg.ATTENDANCE_API_URL || '').trim())) {
     try {
       localStorage.setItem(STORAGE_API_OVERRIDE, 'https://script.google.com/macros/s/' + urlSync + '/exec');
     } catch (e) {}
@@ -80,10 +84,151 @@
 
   let demoMode = false;
   let activeCode = '';
+  let activeCeoPin = '';
   let activeDeviceToken = '';
   let activeStudentSessionCreds = null;
   let cachedServerStatus = null;
-  let unlockedRole = ''; // 'student' | 'parent' | 'teacher' | 'admin'
+  let unlockedRole = ''; // 'student' | 'parent' | 'teacher' | 'admin' | 'ceo'
+
+  function isCeoUnlocked() {
+    return unlockedRole === 'ceo';
+  }
+
+  // Pure-JS FIPS 180-4 SHA-256 + Encrypted Local CEO Device Vault (Zero Code.gs Edit Needed!)
+  function sha256Hex(asciiStr) {
+    const utf8 = unescape(encodeURIComponent(String(asciiStr || '')));
+    const K = [
+      0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+      0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+      0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+      0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+      0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+      0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+      0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+      0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2
+    ];
+    const H = [0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];
+    const l = utf8.length;
+    const bitLenHi = Math.floor((l * 8) / 0x100000000);
+    const bitLenLo = (l * 8) >>> 0;
+    const words = [];
+    for (let i = 0; i < l; i++) {
+      words[i >> 2] |= (utf8.charCodeAt(i) & 0xff) << (24 - (i % 4) * 8);
+    }
+    words[l >> 2] |= 0x80 << (24 - (l % 4) * 8);
+    const totalWords = (((l + 8) >> 6) + 1) << 4;
+    for (let i = 0; i < totalWords; i++) {
+      if (words[i] === undefined) words[i] = 0;
+    }
+    words[totalWords - 2] = bitLenHi;
+    words[totalWords - 1] = bitLenLo;
+    const W = new Array(64);
+    const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+    for (let i = 0; i < totalWords; i += 16) {
+      for (let t = 0; t < 16; t++) W[t] = words[i + t] | 0;
+      for (let t = 16; t < 64; t++) {
+        const s0 = rotr(W[t - 15], 7) ^ rotr(W[t - 15], 18) ^ (W[t - 15] >>> 3);
+        const s1 = rotr(W[t - 2], 17) ^ rotr(W[t - 2], 19) ^ (W[t - 2] >>> 10);
+        W[t] = (W[t - 16] + s0 + W[t - 7] + s1) | 0;
+      }
+      let a = H[0], b = H[1], c = H[2], d = H[3], e = H[4], f = H[5], g = H[6], h = H[7];
+      for (let t = 0; t < 64; t++) {
+        const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+        const ch = (e & f) ^ (~e & g);
+        const temp1 = (h + S1 + ch + K[t] + W[t]) | 0;
+        const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+        const maj = (a & b) ^ (a & c) ^ (b & c);
+        const temp2 = (S0 + maj) | 0;
+        h = g; g = f; f = e; e = (d + temp1) | 0;
+        d = c; c = b; b = a; a = (temp1 + temp2) | 0;
+      }
+      H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0;
+      H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;
+    }
+    return H.map(v => ('00000000' + (v >>> 0).toString(16)).slice(-8)).join('');
+  }
+
+  function randomHex8() {
+    const arr = new Uint8Array(4);
+    if (window.crypto && window.crypto.getRandomValues) {
+      window.crypto.getRandomValues(arr);
+    } else {
+      for (let i = 0; i < 4; i++) arr[i] = Math.floor(Math.random() * 256);
+    }
+    return Array.from(arr, b => ('0' + b.toString(16)).slice(-2)).join('');
+  }
+
+  function isCeoCloudMarker(str) {
+    return /^CEO1\.[0-9a-f]{8}\.[0-9a-f]{32}$/i.test(String(str || '').trim());
+  }
+
+  function makeCeoCloudMarker(ceoPin, saltHex) {
+    const s = String(saltHex || randomHex8()).toLowerCase().slice(0, 8);
+    const h = sha256Hex('ASCEND_CEO_V1|' + s + '|' + String(ceoPin || '').trim()).slice(0, 32);
+    return 'CEO1.' + s + '.' + h;
+  }
+
+  function verifyCeoCloudMarker(ceoPin, marker) {
+    const raw = String(marker || '').trim();
+    if (!isCeoCloudMarker(raw)) return false;
+    const parts = raw.split('.');
+    const expected = makeCeoCloudMarker(ceoPin, parts[1]).toLowerCase();
+    const actual = raw.toLowerCase();
+    if (expected.length !== actual.length) return false;
+    let diff = 0;
+    for (let i = 0; i < expected.length; i++) diff |= expected.charCodeAt(i) ^ actual.charCodeAt(i);
+    return diff === 0;
+  }
+
+  function xorBytesWithPinStream(bytes, salt, ceoPin) {
+    const out = new Array(bytes.length);
+    let streamBytes = [];
+    let block = 0;
+    for (let i = 0; i < bytes.length; i++) {
+      if (i % 32 === 0) {
+        const hex = sha256Hex('ASCEND_VAULT_STREAM|' + salt + '|' + ceoPin + '|' + block++);
+        streamBytes = [];
+        for (let j = 0; j < 64; j += 2) streamBytes.push(parseInt(hex.slice(j, j + 2), 16));
+      }
+      out[i] = bytes[i] ^ streamBytes[i % 32];
+    }
+    return out;
+  }
+
+  function saveCeoLocalVault(ceoPin, adminPin) {
+    try {
+      const cleanCeo = String(ceoPin || '').trim();
+      const cleanAdm = String(adminPin || '').trim();
+      if (!cleanCeo || !cleanAdm) return;
+      const salt = randomHex8();
+      const utf8 = unescape(encodeURIComponent(cleanAdm));
+      const plain = Array.from(utf8, ch => ch.charCodeAt(0) & 0xff);
+      const enc = xorBytesWithPinStream(plain, salt, cleanCeo);
+      const ct = enc.map(b => ('0' + b.toString(16)).slice(-2)).join('');
+      const mac = sha256Hex('ASCEND_VAULT_MAC|' + salt + '|' + cleanCeo + '|' + cleanAdm).slice(0, 24);
+      localStorage.setItem(STORAGE_CEO_VAULT, JSON.stringify({v: 1, salt, ct, mac}));
+    } catch (e) {}
+  }
+
+  function readCeoLocalVault(ceoPin) {
+    try {
+      const cleanCeo = String(ceoPin || '').trim();
+      if (!cleanCeo) return null;
+      const raw = localStorage.getItem(STORAGE_CEO_VAULT);
+      if (!raw) return null;
+      const obj = JSON.parse(raw);
+      if (!obj || !obj.salt || !obj.ct || !obj.mac || obj.ct.length % 2 !== 0) return null;
+      const enc = [];
+      for (let i = 0; i < obj.ct.length; i += 2) enc.push(parseInt(obj.ct.slice(i, i + 2), 16));
+      const dec = xorBytesWithPinStream(enc, obj.salt, cleanCeo);
+      const utf8 = dec.map(b => String.fromCharCode(b)).join('');
+      const candidateAdm = decodeURIComponent(escape(utf8));
+      const expectedMac = sha256Hex('ASCEND_VAULT_MAC|' + obj.salt + '|' + cleanCeo + '|' + candidateAdm).slice(0, 24);
+      return expectedMac === obj.mac ? candidateAdm : null;
+    } catch (e) {
+      return null;
+    }
+  }
   let activeScreen = 'parent'; // 'parent' | 'teacher' | 'admin'
   let portalData = null;
 
@@ -166,6 +311,15 @@
       const isPw = inp.type === 'password';
       inp.type = isPw ? 'text' : 'password';
       $('attToggleStuPinBtn').textContent = isPw ? 'Hide' : 'Show';
+    });
+  }
+
+  if ($('attToggleCeoPinBtn')) {
+    $('attToggleCeoPinBtn').addEventListener('click', () => {
+      const inp = $('attCeoPinInput');
+      const isPw = inp.type === 'password';
+      inp.type = isPw ? 'text' : 'password';
+      $('attToggleCeoPinBtn').textContent = isPw ? 'Hide' : 'Show';
     });
   }
 
@@ -1286,15 +1440,40 @@
 
   async function renderAuthCard() {
     const configured = hasLiveEndpoint();
+    const authCard = document.querySelector('.att-auth-card');
+    const isCeoLogin = authRole === 'ceo';
+    if (authCard) authCard.classList.toggle('is-ceo-card', isCeoLogin);
+    if ($('attRoleSwitchBar')) $('attRoleSwitchBar').hidden = isCeoLogin;
+
     $('roleParentLink').classList.toggle('is-current', authRole === 'parent');
     $('roleTeacherLink').classList.toggle('is-current', authRole === 'teacher');
     $('roleAdminLink').classList.toggle('is-current', authRole === 'admin');
 
     $('attInitForm').hidden = true;
     if ($('attParentPhoneForm')) $('attParentPhoneForm').hidden = true;
+    if ($('attCeoForm')) $('attCeoForm').hidden = true;
     $('attAuthForm').hidden = true;
-    $('attUnconfiguredBox').hidden = !(authRole === 'admin' && !configured);
+    $('attUnconfiguredBox').hidden = !((authRole === 'admin' || authRole === 'ceo') && !configured);
     $('attCodeInput').inputMode = 'text';
+
+    if (isCeoLogin) {
+      $('attAuthTitle').textContent = 'CEO / Director Sign In';
+      if (configured && $('attCeoForm')) {
+        $('attCeoForm').hidden = false;
+        let hasVault = false;
+        try { hasVault = Boolean(localStorage.getItem(STORAGE_CEO_VAULT)); } catch (e) {}
+        if ($('attCeoPinLabel')) {
+          $('attCeoPinLabel').textContent = hasVault ? 'CEO Master PIN' : 'CEO Master PIN (or current Admin PIN for first-time setup)';
+        }
+        const st = await getServerStatusCached();
+        if (authRole === 'ceo' && st && st.ok && st.initialized === false) {
+          $('attAuthTitle').textContent = 'First-Time Setup';
+          $('attCeoForm').hidden = true;
+          $('attInitForm').hidden = false;
+        }
+      }
+      return;
+    }
 
     if (authRole === 'admin') {
       $('attAuthTitle').textContent = 'Attendance & Marks';
@@ -1424,8 +1603,13 @@
         showAlert($('attAuthAlert'), 'warn', 'Set your Admin PIN, Parent Code, and Teacher Code below to activate the portal.');
         return;
       }
-      if (role === 'admin') localStorage.removeItem(STORAGE_ADMIN_PIN);
-      else if (role === 'teacher') localStorage.removeItem(STORAGE_TEACHER_PIN);
+      if (role === 'admin') {
+        localStorage.removeItem(STORAGE_ADMIN_PIN);
+        if (!silentFail && readCeoLocalVault(code)) {
+          showAlert($('attAuthAlert'), 'warn', 'Use the separate CEO link at the bottom of the page for your CEO Master PIN, or enter the Office Admin PIN here.');
+          return;
+        }
+      } else if (role === 'teacher') localStorage.removeItem(STORAGE_TEACHER_PIN);
       else localStorage.removeItem(STORAGE_PARENT_CODE);
       if (!silentFail) showAlert($('attAuthAlert'), 'error', (res && res.message) || 'Incorrect code.');
       return;
@@ -1569,6 +1753,141 @@
     if (code) unlockWithCode(code, authRole, false);
   });
 
+  async function unlockCeoPortal(rawCeoPin, rawLinkAdminPin, silentFail) {
+    if (busy) return false;
+    const ceoPin = String(rawCeoPin || '').replace(/\s+/g, '');
+    const linkAdminPin = String(rawLinkAdminPin || '').replace(/\s+/g, '');
+    if (!ceoPin) return false;
+
+    busy = true;
+    const btn = $('attCeoSubmit');
+    const prevTxt = btn ? btn.textContent : 'Sign In to CEO Portal';
+    if (btn && !silentFail) { btn.disabled = true; btn.textContent = 'Verifying...'; }
+    showAlert($('attAuthAlert'), '', '');
+
+    const finishCeoUnlock = (cloudAdminPin, verifiedCeoPin, dataRes) => {
+      activeCode = cloudAdminPin;
+      activeCeoPin = verifiedCeoPin;
+      unlockedRole = 'ceo';
+      admTab = 'students';
+      saveCeoLocalVault(verifiedCeoPin, cloudAdminPin);
+      try {
+        localStorage.setItem(STORAGE_CEO_PIN, verifiedCeoPin);
+      } catch (e) {}
+      if ($('attCeoPinInput')) $('attCeoPinInput').value = '';
+      if ($('attCeoLinkAdminInput')) $('attCeoLinkAdminInput').value = '';
+      if ($('attCeoLinkWrap')) $('attCeoLinkWrap').hidden = true;
+      applyPortalData(dataRes, true);
+      showScreen('admin');
+    };
+
+    // 1. Try decrypting the local device vault with CEO Master PIN first!
+    const vaultedAdminPin = readCeoLocalVault(ceoPin);
+    if (vaultedAdminPin && !linkAdminPin) {
+      const vRes = await apiPost({action: 'load', code: vaultedAdminPin, role: 'admin'});
+      if (vRes && vRes.ok) {
+        const marker = (vRes.adminConfig && vRes.adminConfig.parentCode) || '';
+        if (!isCeoCloudMarker(marker) || verifyCeoCloudMarker(ceoPin, marker)) {
+          busy = false;
+          if (btn) { btn.disabled = false; btn.textContent = prevTxt; }
+          finishCeoUnlock(vaultedAdminPin, ceoPin, vRes);
+          return true;
+        }
+      }
+    }
+
+    // 2. Try direct load (either first-time setup where CEO enters current Admin PIN, or new device linking with linkAdminPin)
+    const cloudCandidate = linkAdminPin || ceoPin;
+    const res = await apiPost({action: 'load', code: cloudCandidate, role: 'admin'});
+    busy = false;
+    if (btn) { btn.disabled = false; btn.textContent = prevTxt; }
+
+    if (res && res.ok) {
+      const marker = (res.adminConfig && res.adminConfig.parentCode) || '';
+      if (isCeoCloudMarker(marker)) {
+        if (!verifyCeoCloudMarker(ceoPin, marker)) {
+          try { localStorage.removeItem(STORAGE_CEO_PIN); } catch (e) {}
+          if (!silentFail) {
+            const msg = (!linkAdminPin && cloudCandidate === ceoPin)
+              ? 'This is the Office Admin PIN. Enter your separate CEO Master PIN to access the CEO Portal.'
+              : 'Incorrect CEO Master PIN.';
+            showAlert($('attAuthAlert'), 'error', msg);
+          }
+          return false;
+        }
+        finishCeoUnlock(cloudCandidate, ceoPin, res);
+        return true;
+      }
+      // First-time CEO login (before separate CEO PIN has been set in cloud)
+      finishCeoUnlock(cloudCandidate, ceoPin, res);
+      return true;
+    }
+
+    try { localStorage.removeItem(STORAGE_CEO_PIN); } catch (e) {}
+    if (!silentFail) {
+      let hasVault = false;
+      try { hasVault = Boolean(localStorage.getItem(STORAGE_CEO_VAULT)); } catch (e) {}
+      if (!hasVault && !linkAdminPin && $('attCeoLinkWrap') && $('attCeoLinkWrap').hidden) {
+        $('attCeoLinkWrap').hidden = false;
+        showAlert($('attAuthAlert'), 'warn', 'New browser detected: enter your current Office Admin PIN below once to link this device, then press Sign In.');
+        if ($('attCeoLinkAdminInput')) $('attCeoLinkAdminInput').focus();
+      } else {
+        showAlert($('attAuthAlert'), 'error', linkAdminPin ? 'Incorrect CEO Master PIN or Office Admin PIN.' : 'Incorrect CEO Master PIN.');
+      }
+    }
+    return false;
+  }
+
+  if ($('attCeoForm')) {
+    $('attCeoForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const cPin = $('attCeoPinInput') ? $('attCeoPinInput').value.trim() : '';
+      const lPin = ($('attCeoLinkWrap') && !$('attCeoLinkWrap').hidden && $('attCeoLinkAdminInput'))
+        ? $('attCeoLinkAdminInput').value.trim()
+        : '';
+      if (cPin) unlockCeoPortal(cPin, lPin, false);
+    });
+  }
+
+  if ($('attExitCeoModeBtn')) {
+    $('attExitCeoModeBtn').addEventListener('click', () => {
+      authRole = 'parent';
+      if ($('attCeoLinkWrap')) $('attCeoLinkWrap').hidden = true;
+      if ($('attCeoPinInput')) $('attCeoPinInput').value = '';
+      if ($('attCeoLinkAdminInput')) $('attCeoLinkAdminInput').value = '';
+      showAlert($('attAuthAlert'), '', '');
+      history.replaceState(null, '', location.pathname);
+      renderAuthCard();
+    });
+  }
+
+  if ($('attFooterCeoLink')) {
+    $('attFooterCeoLink').addEventListener('click', e => {
+      e.preventDefault();
+      if (unlockedRole === 'ceo') {
+        showScreen('admin');
+        window.scrollTo({top: 0, behavior: 'smooth'});
+        return;
+      }
+      if (!confirmDiscardIfDirty('open CEO Sign In')) return;
+      unlockedRole = '';
+      portalData = null;
+      activeCode = '';
+      activeCeoPin = '';
+      authRole = 'ceo';
+      $('attHeaderActions').hidden = true;
+      $('attAdminSection').hidden = true;
+      $('attTeacherSection').hidden = true;
+      $('attParentSection').hidden = true;
+      $('attAuthSection').hidden = false;
+      showAlert($('attAuthAlert'), '', '');
+      history.replaceState(null, '', location.pathname + '?mode=ceo');
+      renderAuthCard();
+      if ($('attCeoPinInput')) $('attCeoPinInput').focus();
+      window.scrollTo({top: 0, behavior: 'smooth'});
+    });
+  }
+
   function resetMarksEditorState(st) {
     st.contextKey = '';
     st.mode = 'edit';
@@ -1611,10 +1930,12 @@
       localStorage.removeItem(STORAGE_STUDENT_DEVICE);
       localStorage.removeItem(STORAGE_TEACHER_PIN);
       localStorage.removeItem(STORAGE_ADMIN_PIN);
+      localStorage.removeItem(STORAGE_CEO_PIN);
     } catch (e) {}
     demoMode = false;
     $('attDemoBanner').hidden = true;
     activeCode = '';
+    activeCeoPin = '';
     activeDeviceToken = '';
     activeStudentSessionCreds = null;
     unlockedRole = '';
@@ -1624,6 +1945,9 @@
     resetMarksEditorState(tMkState);
     resetMarksEditorState(admMkState);
     $('attCodeInput').value = '';
+    if ($('attCeoPinInput')) $('attCeoPinInput').value = '';
+    if ($('attCeoLinkAdminInput')) $('attCeoLinkAdminInput').value = '';
+    if ($('attCeoLinkWrap')) $('attCeoLinkWrap').hidden = true;
     if ($('attStudentPinInput')) $('attStudentPinInput').value = '';
     $('attHeaderActions').hidden = true;
     $('attAdminSection').hidden = true;
@@ -1657,7 +1981,11 @@
         });
       }
     } else {
-      res = await apiPost({action: 'load', code: activeCode, role: unlockedRole});
+      const prevRole = unlockedRole;
+      res = await apiPost({action: 'load', code: activeCode, role: unlockedRole === 'ceo' ? 'admin' : unlockedRole});
+      if (res && res.ok && prevRole === 'ceo') {
+        unlockedRole = 'ceo';
+      }
     }
     busy = false;
     $('attRefreshBtn').textContent = 'Refresh';
@@ -1673,11 +2001,13 @@
     $('attAuthSection').hidden = true;
     $('attHeaderActions').hidden = false;
 
-    const canAdmin = unlockedRole === 'admin';
+    const isCeo = isCeoUnlocked();
+    const canAdmin = unlockedRole === 'admin' || isCeo;
     const isPersonalTeacher = Boolean(portalData && portalData.activeTeacher);
     const canSwitchScreens = canAdmin || (unlockedRole === 'teacher' && !isPersonalTeacher);
     $('attScreenNav').hidden = !canSwitchScreens;
     $('navAdminBtn').hidden = !canAdmin;
+    $('navAdminBtn').textContent = isCeo ? 'CEO Panel' : 'Admin Panel';
     $('navTeacherBtn').hidden = !canSwitchScreens;
 
     document.querySelectorAll('#attScreenNav [data-screen]').forEach(b => {
@@ -1851,8 +2181,64 @@
     badge.hidden = unreadCnt === 0;
   }
 
+  function renderCeoExecutiveChrome() {
+    const isCeo = isCeoUnlocked();
+    const headingEl = $('attAdminHeading');
+    const subEl = $('attAdminSubheading');
+    const overviewEl = $('ceoOverviewStrip');
+    const setupCard = $('ceoFirstSetupCard');
+    const codesTabBtn = $('admCodesTabBtn');
+
+    if (headingEl) {
+      headingEl.textContent = isCeo ? 'CEO / Director Control Panel' : 'Admin Panel — Students & Attendance';
+    }
+    if (subEl) {
+      subEl.hidden = false;
+      subEl.textContent = isCeo
+        ? 'Full institute authority: batches, faculty codes, student deletions, PIN resets, test deletions, and security PINs.'
+        : 'Day-to-day operations: add or update students, mobile numbers, attendance, holidays, and test marks.';
+    }
+    if (codesTabBtn) {
+      codesTabBtn.textContent = isCeo ? '3. Codes & Security' : '3. Login Directory';
+    }
+
+    if (!isCeo) {
+      if (overviewEl) overviewEl.hidden = true;
+      if (setupCard) setupCard.hidden = true;
+      return;
+    }
+
+    const ac = (portalData && portalData.adminConfig) || {};
+    const separatePinActive = isCeoCloudMarker(ac.parentCode);
+    if (setupCard) setupCard.hidden = separatePinActive;
+
+    if (overviewEl) {
+      overviewEl.hidden = false;
+      overviewEl.replaceChildren();
+      const activeClasses = (portalData.classes || []).filter(c => !isUnassignedPoolBatch(c));
+      const activeStu = activeClasses.reduce((s, c) => s + ((c.students || []).length), 0);
+      const totalPhones = activeClasses.reduce((s, c) => s + (c.students || []).reduce((n, st) => n + ((st.phones || []).length), 0), 0);
+      const tchrCount = getTeachers().length;
+      const conductedCount = Array.isArray(portalData.teacherAttendance) ? portalData.teacherAttendance.length : 0;
+
+      const makeCell = (lbl, val, sub) => {
+        const d = el('div', 'att-ceo-cell');
+        d.append(el('span', '', lbl), el('strong', '', val), el('small', '', sub));
+        return d;
+      };
+
+      overviewEl.append(
+        makeCell('Active Students', String(activeStu), activeClasses.filter(c => (c.students || []).length > 0).length + ' active batches'),
+        makeCell('Registered Phones', String(totalPhones), 'Parent & student mobile numbers'),
+        makeCell('Faculty & Classes', tchrCount + ' Teachers', conductedCount + (conductedCount === 1 ? ' class session logged' : ' class sessions logged')),
+        makeCell('Security Mode', separatePinActive ? 'CEO PIN Active' : 'Setup Pending', separatePinActive ? 'Office Admin restricted' : 'Set separate PINs below')
+      );
+    }
+  }
+
   function renderAdminView() {
     if (!portalData) return;
+    renderCeoExecutiveChrome();
     updateAdminFeedbackBadge();
     if ($('admBackendUpgradeNotice')) {
       $('admBackendUpgradeNotice').hidden = demoMode || (Number(portalData.apiVersion) >= 7);
@@ -1907,8 +2293,26 @@
     return null;
   }
 
+  const CEO_ONLY_MUTATIONS = new Set([
+    'save_class',
+    'delete_class',
+    'remove_student',
+    'reset_student_pin',
+    'save_teacher',
+    'remove_teacher',
+    'remove_teacher_attendance',
+    'remove_holiday',
+    'delete_test_marks',
+    'update_codes'
+  ]);
+
   async function runAdminMutation(payload) {
     if (busy) return null;
+    if (CEO_ONLY_MUTATIONS.has(payload.action) && !isCeoUnlocked()) {
+      showAlert($('attAdminAlert'), 'error', 'This critical action is restricted to CEO / Director Login.');
+      return {ok: false, message: 'CEO Login required.'};
+    }
+    const wasCeo = isCeoUnlocked();
     busy = true;
     showAlert($('attAdminAlert'), '', '');
     let res = await apiPost({...payload, code: activeCode});
@@ -1917,6 +2321,7 @@
         (payload.action === 'save_teacher' || payload.action === 'remove_teacher')) {
       const localRes = applyLocalTeacherMutation(payload);
       if (localRes && localRes.ok) {
+        if (wasCeo) unlockedRole = 'ceo';
         renderAdminView();
         showAlert($('attAdminAlert'), 'ok', localRes.notice);
         return localRes;
@@ -1926,6 +2331,7 @@
       showAlert($('attAdminAlert'), 'error', (res && res.message) || 'Could not save changes.');
       return res;
     }
+    if (wasCeo) unlockedRole = 'ceo';
     if (res.teachers && Array.isArray(res.teachers)) saveLocalTeachers(res.teachers);
     if (res.savedClassName) admClass = res.savedClassName;
     applyPortalData(res, false);
@@ -2013,8 +2419,8 @@
         td.append(b);
         if (st.subjects) {
           const sp = el('span', '', ' (' + st.subjects + ')');
-          sp.style.color = '#5f6775';
-          sp.style.fontSize = '12px';
+          sp.style.color = '#111827';
+          sp.style.fontSize = '13.5px';
           td.append(sp);
         }
       });
@@ -2034,8 +2440,8 @@
     });
     if (seenNames.length) {
       const sp = el('span', '', seenNames.join(', '));
-      sp.style.fontSize = '12px';
-      sp.style.color = '#4a5160';
+      sp.style.fontSize = '13.5px';
+      sp.style.color = '#111827';
       td.append(sp);
     } else {
       td.append(el('span', 'badge-na', '—'));
@@ -2085,11 +2491,14 @@
       pills.append(b);
     });
 
+    const isCeo = isCeoUnlocked();
     const cObj = allClasses.find(c => c.name === admClass);
-    $('admEditClassBtn').hidden = !cObj;
+    if ($('admNewClassBtn')) $('admNewClassBtn').hidden = !isCeo;
+    $('admEditClassBtn').hidden = !isCeo || !cObj;
+    if (!isCeo && $('admClassForm')) $('admClassForm').hidden = true;
     $('admAddStuCard').hidden = !cObj;
     $('admRosterCard').hidden = !allClasses.length;
-    renderFacultyStrip($('admBatchFacultyBar'), cObj, '__ALL__', true);
+    renderFacultyStrip($('admBatchFacultyBar'), cObj, '__ALL__', isCeo);
 
     const addSel = $('admAddClassSelect');
     if (addSel) {
@@ -2290,8 +2699,8 @@
       clsTd.append(el('strong', '', classLabel));
       if (batchLabel) {
         const bSub = el('div', '', batchLabel);
-        bSub.style.fontSize = '11.5px';
-        bSub.style.color = '#666d7a';
+        bSub.style.fontSize = '13.5px';
+        bSub.style.color = '#111827';
         clsTd.append(bSub);
       }
 
@@ -2299,8 +2708,8 @@
       subTd.append(document.createTextNode(formatStudentSubjectsLabel(stu, cls)));
       if (isDailyOnlyBatch(cls) && stu.optedSubjects) {
         const optLine = el('div', '', 'Opted: ' + stu.optedSubjects);
-        optLine.style.fontSize = '11.5px';
-        optLine.style.color = '#666d7a';
+        optLine.style.fontSize = '13.5px';
+        optLine.style.color = '#111827';
         optLine.style.marginTop = '2px';
         subTd.append(optLine);
       }
@@ -2349,16 +2758,18 @@
         renderAdminBatchRoster(cObj);
       });
 
-      const delBtn = el('button', 'att-sm-btn', 'Remove');
-      delBtn.type = 'button';
-      delBtn.style.color = '#c8161d';
-      delBtn.addEventListener('click', () => {
-        if (window.confirm('Remove ' + stu.name + ' from ' + cls.name + '?')) {
-          runAdminMutation({action: 'remove_student', studentId: stu.id});
-        }
-      });
-
-      actWrap.append(editBtn, delBtn);
+      actWrap.append(editBtn);
+      if (isCeoUnlocked()) {
+        const delBtn = el('button', 'att-sm-btn', 'Remove');
+        delBtn.type = 'button';
+        delBtn.style.color = '#b91c1c';
+        delBtn.addEventListener('click', () => {
+          if (window.confirm('Permanently remove ' + stu.name + ' from ' + cls.name + '?')) {
+            runAdminMutation({action: 'remove_student', studentId: stu.id});
+          }
+        });
+        actWrap.append(delBtn);
+      }
       actTd.append(actWrap);
       tr.append(actTd);
       tbody.append(tr);
@@ -2422,9 +2833,9 @@
 
     grid.append(nameCtrl, clsCtrl, idNoCtrl, gradeCtrl);
 
-    // Private Parent & Student Login Row (1/2/3 Mobile Numbers + 4-Digit PIN + Device Reset)
+    const isCeo = isCeoUnlocked();
     const loginGrid = el('div', 'att-controls-grid');
-    loginGrid.style.gridTemplateColumns = '1.6fr .7fr auto';
+    loginGrid.style.gridTemplateColumns = isCeo ? '1.6fr .7fr auto' : '1.7fr .6fr';
     loginGrid.style.marginTop = '10px';
 
     const phonesCtrl = el('div', 'att-control');
@@ -2437,26 +2848,33 @@
     phonesCtrl.append(phonesInp);
 
     const pinCtrl = el('div', 'att-control');
-    pinCtrl.append(el('label', '', '4-Digit Student PIN'));
+    pinCtrl.append(el('label', '', isCeo ? '4-Digit Student PIN' : '4-Digit PIN (CEO-managed)'));
     const pinInp = document.createElement('input');
     pinInp.type = 'text';
     pinInp.inputMode = 'numeric';
     pinInp.maxLength = 8;
     pinInp.placeholder = '4 digits';
     pinInp.value = stu.pin || '';
+    if (!isCeo) {
+      pinInp.readOnly = true;
+      pinInp.style.background = '#f3f4f6';
+    }
     pinCtrl.append(pinInp);
 
-    const resetPinWrap = el('div', 'att-control');
-    const resetPinBtn = el('button', 'att-sm-btn', 'New PIN & Reset Devices');
-    resetPinBtn.type = 'button';
-    resetPinBtn.style.height = '44px';
-    resetPinBtn.title = 'Generate a fresh 4-digit PIN and sign out any previously remembered phones for this student';
-    resetPinBtn.addEventListener('click', async () => {
-      if (!window.confirm('Generate a new 4-digit PIN for ' + stu.name + ' and sign out previously remembered phones?')) return;
-      await runAdminMutation({action: 'reset_student_pin', studentId: stu.id});
-    });
-    resetPinWrap.append(resetPinBtn);
-    loginGrid.append(phonesCtrl, pinCtrl, resetPinWrap);
+    loginGrid.append(phonesCtrl, pinCtrl);
+    if (isCeo) {
+      const resetPinWrap = el('div', 'att-control');
+      const resetPinBtn = el('button', 'att-sm-btn', 'New PIN & Reset Devices');
+      resetPinBtn.type = 'button';
+      resetPinBtn.style.height = '48px';
+      resetPinBtn.title = 'Generate a fresh 4-digit PIN and sign out any previously remembered phones for this student';
+      resetPinBtn.addEventListener('click', async () => {
+        if (!window.confirm('Generate a new 4-digit PIN for ' + stu.name + ' and sign out previously remembered phones?')) return;
+        await runAdminMutation({action: 'reset_student_pin', studentId: stu.id});
+      });
+      resetPinWrap.append(resetPinBtn);
+      loginGrid.append(resetPinWrap);
+    }
 
     if (focusPhonesOnOpenId === stu.id) {
       focusPhonesOnOpenId = '';
@@ -2543,7 +2961,7 @@
         return;
       }
       const chosen = Array.from(subRow.querySelectorAll('input:checked')).map(i => i.value);
-      const res = await runAdminMutation({
+      const updatePayload = {
         action: 'update_student',
         studentId: stu.id,
         idNo: idNoInp.value.trim(),
@@ -2551,11 +2969,14 @@
         className: clsSel.value,
         subjects: chosen,
         phones: parsePhoneList(phonesInp.value),
-        pin: cleanPinVal || undefined,
         gradeLabel: gradeInp.value.trim(),
         optedSubjects: optedInp.value.trim(),
         studentTeachers: chosenTeachers
-      });
+      };
+      if (isCeo && cleanPinVal) {
+        updatePayload.pin = cleanPinVal;
+      }
+      const res = await runAdminMutation(updatePayload);
       if (res && res.ok) {
         editingStudentId = '';
         renderAdminStudents();
@@ -2760,9 +3181,9 @@
           String(a.subject || '').trim().toLowerCase() === sub.toLowerCase()
         );
         const chip = el('label', 'att-check-chip');
-        chip.style.height = '30px';
-        chip.style.padding = '0 9px';
-        chip.style.fontSize = '11.5px';
+        chip.style.height = '34px';
+        chip.style.padding = '0 11px';
+        chip.style.fontSize = '13.5px';
         const cb = document.createElement('input');
         cb.type = 'checkbox';
         cb.dataset.classMatch = g.target;
@@ -2855,6 +3276,9 @@
   }
 
   function renderAdminTeachers() {
+    const isCeo = isCeoUnlocked();
+    if ($('admNewTeacherBtn')) $('admNewTeacherBtn').hidden = !isCeo;
+    if (!isCeo && $('admTeacherForm')) $('admTeacherForm').hidden = true;
     const teachers = getTeachers();
     const attLog = Array.isArray(portalData.teacherAttendance) ? portalData.teacherAttendance : [];
     $('admTeacherSummary').textContent = teachers.length + (teachers.length === 1 ? ' Teacher' : ' Teachers') +
@@ -2863,7 +3287,7 @@
     const box = $('admTeachersList');
     box.replaceChildren();
     if (!teachers.length) {
-      box.append(el('div', 'att-empty', 'No teachers added yet. Click "+ Add Teacher" above.'));
+      box.append(el('div', 'att-empty', 'No teachers added yet.'));
     } else {
       const wrap = el('div', 'att-table-wrap');
       const table = el('table', 'att-table');
@@ -2875,9 +3299,9 @@
         el('th', '', '7-Digit Code'),
         el('th', 'col-left', 'Subject(s) & Batches'),
         el('th', '', 'Classes Taken'),
-        el('th', '', 'WhatsApp Share'),
-        el('th', '', 'Actions')
+        el('th', '', 'WhatsApp Share')
       );
+      if (isCeo) hr.append(el('th', '', 'Actions'));
       thead.append(hr);
 
       const tbody = el('tbody');
@@ -2896,8 +3320,8 @@
         const subTd = el('td', 'col-left');
         subTd.append(el('strong', '', t.subjectsText || '—'));
         const subAssign = el('div', '', summarizeTeacherAssignments(t));
-        subAssign.style.fontSize = '11.5px';
-        subAssign.style.color = '#666d7a';
+        subAssign.style.fontSize = '13.5px';
+        subAssign.style.color = '#111827';
         subAssign.style.marginTop = '2px';
         subTd.append(subAssign);
 
@@ -2929,32 +3353,33 @@
           shareTd.append(el('span', 'att-help-line', 'Update Code.gs'));
         }
 
-        const actTd = el('td');
-        const actWrap = el('div', 'att-roster-actions');
-        const editBtn = el('button', 'att-sm-btn', 'Edit');
-        editBtn.type = 'button';
-        editBtn.addEventListener('click', () => openTeacherForm(t));
-
-        const delBtn = el('button', 'att-sm-btn', 'Remove');
-        delBtn.type = 'button';
-        delBtn.style.color = '#c8161d';
-        delBtn.addEventListener('click', () => {
-          if (window.confirm('Remove ' + t.name + ' from the teachers list?')) {
-            runAdminMutation({action: 'remove_teacher', teacherId: t.id});
-          }
-        });
-        actWrap.append(editBtn, delBtn);
-        actTd.append(actWrap);
-
         tr.append(
           el('td', 'col-idx', String(idx + 1).padStart(2, '0')),
           nameTd,
           codeTd,
           subTd,
           countTd,
-          shareTd,
-          actTd
+          shareTd
         );
+        if (isCeo) {
+          const actTd = el('td');
+          const actWrap = el('div', 'att-roster-actions');
+          const editBtn = el('button', 'att-sm-btn', 'Edit');
+          editBtn.type = 'button';
+          editBtn.addEventListener('click', () => openTeacherForm(t));
+
+          const delBtn = el('button', 'att-sm-btn', 'Remove');
+          delBtn.type = 'button';
+          delBtn.style.color = '#b91c1c';
+          delBtn.addEventListener('click', () => {
+            if (window.confirm('Remove ' + t.name + ' from the teachers list?')) {
+              runAdminMutation({action: 'remove_teacher', teacherId: t.id});
+            }
+          });
+          actWrap.append(editBtn, delBtn);
+          actTd.append(actWrap);
+          tr.append(actTd);
+        }
         tbody.append(tr);
       });
 
@@ -3006,6 +3431,7 @@
       return;
     }
 
+    const isCeo = isCeoUnlocked();
     const wrap = el('div', 'att-table-wrap');
     const tbl = el('table', 'att-table');
     const thead = el('thead');
@@ -3016,9 +3442,9 @@
       el('th', 'col-left', 'Class / Batch'),
       el('th', 'col-left', 'Subject'),
       el('th', '', 'Students Present'),
-      el('th', 'col-left', 'Topic Covered'),
-      el('th', '', 'Action')
+      el('th', 'col-left', 'Topic Covered')
     );
+    if (isCeo) hr.append(el('th', '', 'Action'));
     thead.append(hr);
 
     const tbody = el('tbody');
@@ -3031,32 +3457,33 @@
       const presTd = el('td');
       presTd.append(makePctBadge(Number(row.presentCount) || 0, Number(row.totalCount) || 0));
 
-      const actTd = el('td');
-      const delBtn = el('button', 'att-sm-btn', 'Remove');
-      delBtn.type = 'button';
-      delBtn.style.color = '#c8161d';
-      delBtn.addEventListener('click', () => {
-        if (window.confirm('Remove teacher attendance entry for ' + row.teacherName + ' on ' + humanDate(row.date) + '?')) {
-          runAdminMutation({
-            action: 'remove_teacher_attendance',
-            date: row.date,
-            teacherId: row.teacherId,
-            className: row.className,
-            subject: row.subject
-          });
-        }
-      });
-      actTd.append(delBtn);
-
       tr.append(
         dtTd,
         el('td', 'col-left', row.teacherName || '—'),
         el('td', 'col-left', row.className || '—'),
         el('td', 'col-left', formatTeacherLogSubject(row)),
         presTd,
-        el('td', 'col-left', row.topic || '—'),
-        actTd
+        el('td', 'col-left', row.topic || '—')
       );
+      if (isCeo) {
+        const actTd = el('td');
+        const delBtn = el('button', 'att-sm-btn', 'Remove');
+        delBtn.type = 'button';
+        delBtn.style.color = '#b91c1c';
+        delBtn.addEventListener('click', () => {
+          if (window.confirm('Remove teacher attendance entry for ' + row.teacherName + ' on ' + humanDate(row.date) + '?')) {
+            runAdminMutation({
+              action: 'remove_teacher_attendance',
+              date: row.date,
+              teacherId: row.teacherId,
+              className: row.className,
+              subject: row.subject
+            });
+          }
+        });
+        actTd.append(delBtn);
+        tr.append(actTd);
+      }
       tbody.append(tr);
     });
     tbl.append(thead, tbody);
@@ -3283,14 +3710,18 @@
   }
 
   function renderAdminCodes() {
+    const isCeo = isCeoUnlocked();
     const ac = portalData.adminConfig || {parentCode: 'WCC2627', teacherPin: ''};
     $('admPreviewShareWarn').hidden = !demoMode;
+    if ($('admCoordinatorLinkCard')) $('admCoordinatorLinkCard').hidden = !isCeo;
+    if ($('ceoSecurityCodesCard')) $('ceoSecurityCodesCard').hidden = !isCeo;
     if ($('shareParentCodeDisplay')) $('shareParentCodeDisplay').textContent = 'Code: ' + ac.parentCode;
     if ($('shareParentUrlDisplay')) $('shareParentUrlDisplay').textContent = buildShareUrl('parent', ac.parentCode || '');
     $('shareTeacherPinDisplay').textContent = 'Code: ' + ac.teacherPin;
     $('shareTeacherUrlDisplay').textContent = buildShareUrl('teacher', ac.teacherPin || '');
     if ($('admParentCode')) $('admParentCode').value = ac.parentCode || 'WCC2627';
     $('admTeacherPin').value = ac.teacherPin;
+    if ($('admNewCeoPin')) $('admNewCeoPin').value = '';
     $('admNewAdminPin').value = '';
 
     renderAdminStudentAccessDirectory();
@@ -3358,23 +3789,88 @@
     });
   }
 
-  $('adminCodesForm').addEventListener('submit', async e => {
-    e.preventDefault();
-    const newAdminPin = $('admNewAdminPin').value.trim();
+  async function saveCeoAndSystemPins(nextCeoPinRaw, nextAdminPinRaw, nextTeacherPinRaw) {
+    if (!isCeoUnlocked()) {
+      showAlert($('attAdminAlert'), 'error', 'Only CEO / Director Login can update security PINs.');
+      return false;
+    }
+    const ac = (portalData && portalData.adminConfig) || {};
+    const newCeoPin = String(nextCeoPinRaw || '').replace(/\s+/g, '');
+    const newAdminPin = String(nextAdminPinRaw || '').replace(/\s+/g, '');
+    const teacherPin = String(nextTeacherPinRaw || ac.teacherPin || 'WCC202627').replace(/\s+/g, '');
+
+    if (newCeoPin && newCeoPin.length < 4) {
+      showAlert($('attAdminAlert'), 'error', 'CEO Master PIN must be at least 4 characters.');
+      return false;
+    }
+    if (newAdminPin && newAdminPin.length < 4) {
+      showAlert($('attAdminAlert'), 'error', 'Office Admin PIN must be at least 4 characters.');
+      return false;
+    }
+    const effectiveCeoPin = newCeoPin || activeCeoPin;
+    const effectiveAdminPin = newAdminPin || activeCode;
+    if (newCeoPin && effectiveCeoPin.toLowerCase() === effectiveAdminPin.toLowerCase()) {
+      showAlert($('attAdminAlert'), 'error', 'Keep your CEO Master PIN different from the Office Admin PIN.');
+      return false;
+    }
+
+    let nextParentMarker = ac.parentCode || 'WCC2627';
+    if (newCeoPin) {
+      nextParentMarker = makeCeoCloudMarker(newCeoPin);
+    } else if (!isCeoCloudMarker(nextParentMarker) && activeCeoPin && activeCeoPin.toLowerCase() !== effectiveAdminPin.toLowerCase()) {
+      nextParentMarker = makeCeoCloudMarker(activeCeoPin);
+    }
+
     const res = await runAdminMutation({
       action: 'update_codes',
-      parentCode: $('admParentCode').value.trim(),
-      teacherPin: $('admTeacherPin').value.trim(),
+      parentCode: nextParentMarker,
+      teacherPin: teacherPin,
       newAdminPin: newAdminPin
     });
-    if (res && res.ok && newAdminPin) {
-      activeCode = newAdminPin;
-      localStorage.setItem(STORAGE_ADMIN_PIN, newAdminPin);
+    if (res && res.ok) {
+      if (newAdminPin) activeCode = newAdminPin;
+      if (newCeoPin) activeCeoPin = newCeoPin;
+      if (activeCeoPin && activeCode) {
+        saveCeoLocalVault(activeCeoPin, activeCode);
+        try { localStorage.setItem(STORAGE_CEO_PIN, activeCeoPin); } catch (e) {}
+      }
+      renderAdminView();
+      showAlert($('attAdminAlert'), 'ok', newCeoPin
+        ? 'Separate CEO Master PIN and Office Admin permissions are now active.'
+        : 'Security PINs updated.');
+      return true;
     }
+    return false;
+  }
+
+  if ($('ceoFirstSetupForm')) {
+    $('ceoFirstSetupForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const cPin = $('ceoSetupMasterPin').value.trim();
+      const aPin = $('ceoSetupOfficePin').value.trim();
+      if (cPin.toLowerCase() === aPin.toLowerCase()) {
+        showAlert($('attAdminAlert'), 'error', 'Please make your CEO Master PIN different from the Office Admin PIN.');
+        return;
+      }
+      const ok = await saveCeoAndSystemPins(cPin, aPin === activeCode ? '' : aPin, (portalData && portalData.adminConfig && portalData.adminConfig.teacherPin) || 'WCC202627');
+      if (ok) {
+        $('ceoSetupMasterPin').value = '';
+        $('ceoSetupOfficePin').value = '';
+      }
+    });
+  }
+
+  $('adminCodesForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const newCeoPin = $('admNewCeoPin') ? $('admNewCeoPin').value.trim() : '';
+    const newAdminPin = $('admNewAdminPin').value.trim();
+    const nextTeacherPin = $('admTeacherPin').value.trim();
+    await saveCeoAndSystemPins(newCeoPin, newAdminPin, nextTeacherPin);
   });
 
-  // Admin Tab 3: Holidays
+  // Admin Tab 4: Holidays
   function renderAdminHolidays() {
+    const isCeo = isCeoUnlocked();
     const hols = portalData.holidays || [];
     const list = $('admHolidayList');
     list.replaceChildren();
@@ -3386,12 +3882,16 @@
       const row = el('div', 'att-list-row');
       const main = el('div', 'att-list-main');
       main.append(el('b', '', humanDate(h.date)), el('span', '', h.name));
-      const del = el('button', 'att-sm-btn', 'Remove');
-      del.type = 'button';
-      del.addEventListener('click', () => {
-        runAdminMutation({action: 'remove_holiday', date: h.date, appliesTo: h.appliesTo || 'ALL'});
-      });
-      row.append(main, del);
+      row.append(main);
+      if (isCeo) {
+        const del = el('button', 'att-sm-btn', 'Remove');
+        del.type = 'button';
+        del.style.color = '#b91c1c';
+        del.addEventListener('click', () => {
+          runAdminMutation({action: 'remove_holiday', date: h.date, appliesTo: h.appliesTo || 'ALL'});
+        });
+        row.append(del);
+      }
       list.append(row);
     });
   }
@@ -3864,9 +4364,10 @@
       }
     }
 
-    // 3. Delete & Merge Buttons Visibility
-    if (dom.deleteBtn) dom.deleteBtn.hidden = !(st.mode === 'edit' && st.originalTestName);
-    if (dom.mergeOpenBtn) dom.mergeOpenBtn.hidden = !(st.mode === 'edit' && st.originalTestName && tests.length >= 2);
+    // 3. Delete & Merge Buttons Visibility (CEO-only in Admin Tab 5; allowed for Teacher in their own subject)
+    const allowTestDestructive = dom.prefix !== 'adm' || isCeoUnlocked();
+    if (dom.deleteBtn) dom.deleteBtn.hidden = !(allowTestDestructive && st.mode === 'edit' && st.originalTestName);
+    if (dom.mergeOpenBtn) dom.mergeOpenBtn.hidden = !(allowTestDestructive && st.mode === 'edit' && st.originalTestName && tests.length >= 2);
 
     // 4. Quick Presets Bar (only in + New Test mode)
     if (dom.presetsBar) {
@@ -3991,7 +4492,7 @@
     if (!box) return;
     box.replaceChildren();
     const st = dom.state;
-    if (!st.mergeOpen || st.mode !== 'edit' || tests.length < 2) {
+    if ((dom.prefix === 'adm' && !isCeoUnlocked()) || !st.mergeOpen || st.mode !== 'edit' || tests.length < 2) {
       box.hidden = true;
       return;
     }
@@ -6642,8 +7143,8 @@
         td.append(makeMarksBadge(entry.score, entry.maxMarks));
         if (entry.remarks) {
           const rem = el('div', '', entry.remarks);
-          rem.style.fontSize = '11px';
-          rem.style.color = '#6f7682';
+          rem.style.fontSize = '13px';
+          rem.style.color = '#111827';
           rem.style.marginTop = '3px';
           td.append(rem);
         }
@@ -6666,9 +7167,12 @@
   if (urlStudentInvite && hasLiveEndpoint()) {
     unlockStudentWithToken({inviteToken: urlStudentInvite}, false);
   } else if (urlCode && hasLiveEndpoint()) {
-    unlockWithCode(urlCode, authRole, false);
+    if (authRole === 'ceo') unlockCeoPortal(urlCode, '', false);
+    else unlockWithCode(urlCode, authRole, false);
   } else if (hasLiveEndpoint()) {
-    if (authRole === 'admin' && localStorage.getItem(STORAGE_ADMIN_PIN)) {
+    if (authRole === 'ceo' && localStorage.getItem(STORAGE_CEO_PIN)) {
+      unlockCeoPortal(localStorage.getItem(STORAGE_CEO_PIN), '', true);
+    } else if (authRole === 'admin' && localStorage.getItem(STORAGE_ADMIN_PIN)) {
       unlockWithCode(localStorage.getItem(STORAGE_ADMIN_PIN), 'admin', true);
     } else if (authRole === 'teacher' && (localStorage.getItem(STORAGE_TEACHER_PIN) || localStorage.getItem(STORAGE_ADMIN_PIN))) {
       unlockWithCode(localStorage.getItem(STORAGE_TEACHER_PIN) || localStorage.getItem(STORAGE_ADMIN_PIN), 'teacher', true);

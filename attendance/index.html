@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#ef1c24">
   <link rel="icon" type="image/png" href="../assets/favicon.png">
   <link rel="stylesheet" href="../styles.css">
-  <link rel="stylesheet" href="attendance.css?v=15">
+  <link rel="stylesheet" href="attendance.css?v=16">
 </head>
 <body data-page="attendance">
 <header class="site-header att-header">
@@ -95,6 +95,25 @@
           <button class="btn btn-primary att-auth-submit" type="submit" id="attAuthSubmit">Sign In</button>
         </form>
 
+        <!-- Dedicated Separate CEO / Director Portal Sign-In Form (?mode=ceo) -->
+        <form id="attCeoForm" autocomplete="off" hidden>
+          <label class="att-field">
+            <span id="attCeoPinLabel">CEO Master PIN</span>
+            <div class="att-pw-wrap">
+              <input type="password" id="attCeoPinInput" required minlength="4" maxlength="48" autocapitalize="off" spellcheck="false" placeholder="Enter CEO PIN">
+              <button class="att-pw-toggle" type="button" id="attToggleCeoPinBtn" aria-label="Show or hide CEO PIN">Show</button>
+            </div>
+          </label>
+          <label class="att-field" id="attCeoLinkWrap" hidden>
+            <span>Office Admin PIN (one-time new device link)</span>
+            <input type="password" id="attCeoLinkAdminInput" maxlength="48" autocapitalize="off" spellcheck="false" placeholder="Enter current Office Admin PIN">
+          </label>
+          <button class="btn btn-primary att-auth-submit" type="submit" id="attCeoSubmit">Sign In to CEO Portal</button>
+          <div class="att-ceo-back-row">
+            <button class="att-link-btn" type="button" id="attExitCeoModeBtn">&larr; Back to Student / Teacher / Admin Login</button>
+          </div>
+        </form>
+
         <!-- First-Time Admin Activation Form (shown automatically once cloud URL is connected & uninitialized) -->
         <form id="attInitForm" autocomplete="off" hidden>
           <label class="att-field">
@@ -130,17 +149,18 @@
       </div>
     </section>
 
-    <!-- 2. Admin Control Panel (Students & Batches FIRST by default!) -->
+    <!-- 2. Admin & CEO Control Panel (Role-Scoped: Restricted Office Admin vs Full-Power CEO!) -->
     <section id="attAdminSection" hidden>
       <div class="att-topbar">
         <div class="att-title-block">
           <span class="eyebrow" id="attAdminSession">ADMIN CONTROL PANEL</span>
-          <h1>Students, Batches &amp; Attendance</h1>
+          <h1 id="attAdminHeading">Students, Batches &amp; Attendance</h1>
+          <p class="att-help-line" id="attAdminSubheading" hidden></p>
         </div>
         <div class="att-mode-tabs" id="attAdminTabs">
           <button class="att-mode-tab is-active" type="button" data-admin-tab="students">1. Students &amp; Batches</button>
           <button class="att-mode-tab" type="button" data-admin-tab="teachers">2. Teachers</button>
-          <button class="att-mode-tab" type="button" data-admin-tab="codes">3. Codes &amp; Share Links</button>
+          <button class="att-mode-tab" type="button" data-admin-tab="codes" id="admCodesTabBtn">3. Codes &amp; Share Links</button>
           <button class="att-mode-tab" type="button" data-admin-tab="holidays">4. Holidays</button>
           <button class="att-mode-tab" type="button" data-admin-tab="marks">5. Test Marks</button>
           <button class="att-mode-tab" type="button" data-admin-tab="feedback" id="admFeedbackTabBtn">6. Feedback <span class="att-tab-badge" id="admFeedbackBadge" hidden>0</span></button>
@@ -148,6 +168,28 @@
       </div>
 
       <div id="attAdminAlert" hidden></div>
+
+      <!-- CEO-Only Executive Overview Strip -->
+      <div class="att-ceo-overview" id="ceoOverviewStrip" hidden></div>
+
+      <!-- CEO-Only First-Time Separate PIN Setup Card (shown in CEO Portal until a separate CEO PIN is set) -->
+      <div class="att-card att-ceo-setup-card" id="ceoFirstSetupCard" hidden>
+        <h2 class="att-sec-title" style="margin-bottom:4px">Set Separate CEO PIN &amp; Office Admin PIN</h2>
+        <p class="att-help-line" style="margin-bottom:14px">Create your private <b>CEO Master PIN</b> (full control over batches, teachers, deletions, and PINs) and a separate <b>Office Admin PIN</b> for staff (day-to-day attendance, marks, and student mobile numbers only).</p>
+        <form id="ceoFirstSetupForm" class="att-controls-grid" style="grid-template-columns:1fr 1fr auto">
+          <div class="att-control">
+            <label for="ceoSetupMasterPin">1. Choose Private CEO Master PIN</label>
+            <input type="text" id="ceoSetupMasterPin" required minlength="4" maxlength="48" autocapitalize="off" spellcheck="false" placeholder="Only for you (e.g. CeoAscend27)">
+          </div>
+          <div class="att-control">
+            <label for="ceoSetupOfficePin">2. Set Office Admin PIN (for Admin Staff)</label>
+            <input type="text" id="ceoSetupOfficePin" required minlength="4" maxlength="48" autocapitalize="off" spellcheck="false" placeholder="Different PIN for Admin tab">
+          </div>
+          <div style="display:flex;justify-content:flex-end">
+            <button class="btn btn-primary att-compact-btn" type="submit">Activate Separate PINs</button>
+          </div>
+        </form>
+      </div>
       <div id="admBackendUpgradeNotice" class="att-alert warn" hidden>
         <b>30-Second Cloud Backend Update Needed to Activate Private Student Phone + 4-Digit PIN Login (All 41 Students):</b>
         Open an Incognito window signed only into <code>ascendgangtok@gmail.com</code> &rarr; <b>script.google.com</b> &rarr; open your Attendance project &rarr; paste the updated <code>Code.gs</code> (v7) &rarr; Save &rarr; <b>Deploy &rarr; Manage deployments &rarr; Edit (pencil) &rarr; Version: New version &rarr; Deploy</b>. (Keeps your exact same URL, Admin PIN, and all live attendance &amp; marks intact while activating all 41 students' phone numbers &amp; private 4-digit PINs!)
@@ -373,7 +415,7 @@
           <div id="admPersonalTeacherLinks"></div>
         </div>
 
-        <div class="att-card">
+        <div class="att-card" id="admCoordinatorLinkCard">
           <h2 class="att-sec-title">Master Coordinator Link</h2>
           <div class="att-share-row">
             <div class="att-share-info">
@@ -388,20 +430,25 @@
           </div>
         </div>
 
-        <div class="att-card">
-          <h2 class="att-sec-title">Change Coordinator &amp; Admin Codes</h2>
-          <form id="adminCodesForm" class="att-controls-grid" style="grid-template-columns:1fr 1fr auto">
+        <div class="att-card" id="ceoSecurityCodesCard">
+          <h2 class="att-sec-title" style="margin-bottom:4px">CEO Security — Manage CEO, Office Admin &amp; Coordinator PINs</h2>
+          <p class="att-help-line" style="margin-bottom:14px">Visible only in CEO / Director Login. Keep your <b>CEO Master PIN</b> different from the <b>Office Admin PIN</b> shared with staff.</p>
+          <form id="adminCodesForm" class="att-controls-grid" style="grid-template-columns:1fr 1fr 1fr auto">
             <input type="hidden" id="admParentCode" value="WCC2627">
+            <div class="att-control">
+              <label for="admNewCeoPin">New CEO Master PIN (blank = keep)</label>
+              <input type="text" id="admNewCeoPin" maxlength="48" autocapitalize="off" spellcheck="false" placeholder="Keep current CEO PIN">
+            </div>
+            <div class="att-control">
+              <label for="admNewAdminPin">New Office Admin PIN (blank = keep)</label>
+              <input type="text" id="admNewAdminPin" maxlength="48" autocapitalize="off" spellcheck="false" placeholder="Keep current Admin PIN">
+            </div>
             <div class="att-control">
               <label for="admTeacherPin">Master Coordinator Code</label>
               <input type="text" id="admTeacherPin" required minlength="4" maxlength="48" autocapitalize="characters" spellcheck="false">
             </div>
-            <div class="att-control">
-              <label for="admNewAdminPin">New Admin PIN (leave blank to keep)</label>
-              <input type="text" id="admNewAdminPin" maxlength="48" autocapitalize="off" spellcheck="false" placeholder="Unchanged">
-            </div>
             <div style="display:flex;justify-content:flex-end">
-              <button class="btn btn-primary att-compact-btn" type="submit">Update Codes</button>
+              <button class="btn btn-primary att-compact-btn" type="submit">Save PINs</button>
             </div>
           </form>
         </div>
@@ -811,11 +858,11 @@
 <footer class="att-mini-footer">
   <div class="shell">
     <span>© <span id="attYear">2026</span> Ascend Coaching Institute · Near Indian Post Office, Daragoan, Gangtok</span>
-    <span><a href="tel:+917797898999" style="font-weight:800;color:var(--ink)">77978 98999</a> · <a href="../" style="font-weight:800;color:var(--red)">ascendgangtok.com</a></span>
+    <span><a href="tel:+917797898999" style="font-weight:700;color:#111827">77978 98999</a> · <a href="../" style="font-weight:700;color:var(--red)">ascendgangtok.com</a> · <a href="?mode=ceo" id="attFooterCeoLink" style="font-weight:600;color:#111827">CEO</a></span>
   </div>
 </footer>
 
-<script src="attendance-config.js?v=15"></script>
-<script src="attendance.js?v=15"></script>
+<script src="attendance-config.js?v=16"></script>
+<script src="attendance.js?v=16"></script>
 </body>
 </html>

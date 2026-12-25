@@ -47,6 +47,17 @@
 .att-pw-toggle{position:absolute;right:10px;border:0;background:#eef0f4;color:#111827;height:34px;padding:0 13px;border-radius:6px;font-size:14px;font-weight:600;cursor:pointer}
 .att-pw-toggle:hover{background:#e2e5ec}
 .att-auth-submit{width:100%;min-height:50px;margin-top:4px;font-size:16px!important;font-weight:600!important;border-radius:8px}
+.att-ceo-back-row{margin-top:16px;padding-top:14px;border-top:1px solid #e5e8ef;text-align:center}
+.att-auth-card.is-ceo-card{border-top:4px solid #111827}
+
+/* CEO Executive Overview Strip & Setup Card */
+.att-ceo-overview{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:#fff;border:1px solid #cfd4dc;border-radius:12px;overflow:hidden;margin-bottom:16px}
+.att-ceo-cell{padding:16px 20px;border-right:1px solid #e5e8ef;display:flex;flex-direction:column;justify-content:center}
+.att-ceo-cell:last-child{border-right:0}
+.att-ceo-cell span{font-size:14px;font-weight:600;color:#111827}
+.att-ceo-cell strong{font-size:24px;font-weight:700;color:#111827;line-height:1.2;margin-top:4px}
+.att-ceo-cell small{font-size:13.5px;color:#111827;margin-top:3px;line-height:1.35}
+.att-ceo-setup-card{border:1.5px solid #111827;margin-bottom:16px}
 
 .att-setup-note{margin-top:16px;padding-top:15px;border-top:1px solid #efefef;font-size:14.5px;color:#111827;line-height:1.55}
 .att-setup-note p{margin:0 0 8px;color:#111827}
@@ -406,7 +417,9 @@
   .att-controls-grid.att-marks-meta-grid{grid-template-columns:1fr 1fr!important}
   .att-controls-grid.att-marks-meta-grid .att-control:first-child{grid-column:1/-1}
   .att-parent-filter-grid #attParentSearchWrap{grid-column:1/-1}
-  .att-stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .att-stat-grid,.att-ceo-overview{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .att-ceo-cell:nth-child(2){border-right:0}
+  .att-ceo-cell:nth-child(n+3){border-top:1px solid #e5e8ef}
   .att-summary-strip{grid-template-columns:1fr 1fr}
   .att-summary-cell:nth-child(2){border-right:0}
   .att-summary-cell:nth-child(3){grid-column:1/-1;border-top:1px solid #edf0f4}
@@ -461,7 +474,7 @@
 }
 @media print{
   @page{size:A4;margin:12mm 13mm 15mm}
-  .site-header,.att-header,.att-header-actions,.att-mode-tabs,#attParentTopActions,.att-search,.att-save-bar,.att-demo-banner,#admAddStuCard,#admClassForm,#admTeacherForm,.att-btn-group,.att-batch-filter,.att-pill-row,.att-roster-actions,.att-parent-controls,.att-tap-hint,.att-show-more-wrap,.att-feedback-card,.att-mini-footer,.no-print{display:none!important}
+  .site-header,.att-header,.att-header-actions,.att-mode-tabs,#attParentTopActions,.att-search,.att-save-bar,.att-demo-banner,#admAddStuCard,#admClassForm,#admTeacherForm,#ceoFirstSetupCard,#ceoSecurityCodesCard,#admCoordinatorLinkCard,.att-btn-group,.att-batch-filter,.att-pill-row,.att-roster-actions,.att-parent-controls,.att-tap-hint,.att-show-more-wrap,.att-feedback-card,.att-mini-footer,.no-print{display:none!important}
   .att-print-letterhead{display:flex!important;align-items:center;justify-content:space-between;gap:16px;padding-bottom:10px;margin-bottom:12px;border-bottom:1.5px solid #111827}
   .att-print-brand{display:flex;align-items:center;gap:12px}
   .att-print-brand img{width:130px;height:auto}
