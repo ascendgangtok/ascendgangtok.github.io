@@ -1465,6 +1465,9 @@
         if ($('attCeoPinLabel')) {
           $('attCeoPinLabel').textContent = hasVault ? 'CEO Master PIN' : 'CEO Master PIN (or current Admin PIN for first-time setup)';
         }
+        if ($('attCeoRelinkBtn')) {
+          $('attCeoRelinkBtn').hidden = !hasVault || Boolean($('attCeoLinkWrap') && !$('attCeoLinkWrap').hidden);
+        }
         const st = await getServerStatusCached();
         if (authRole === 'ceo' && st && st.ok && st.initialized === false) {
           $('attAuthTitle').textContent = 'First-Time Setup';
@@ -1827,15 +1830,33 @@
     if (!silentFail) {
       let hasVault = false;
       try { hasVault = Boolean(localStorage.getItem(STORAGE_CEO_VAULT)); } catch (e) {}
-      if (!hasVault && !linkAdminPin && $('attCeoLinkWrap') && $('attCeoLinkWrap').hidden) {
+      if ((!hasVault || vaultedAdminPin) && !linkAdminPin && $('attCeoLinkWrap') && $('attCeoLinkWrap').hidden) {
         $('attCeoLinkWrap').hidden = false;
-        showAlert($('attAuthAlert'), 'warn', 'New browser detected: enter your current Office Admin PIN below once to link this device, then press Sign In.');
+        if ($('attCeoRelinkBtn')) $('attCeoRelinkBtn').hidden = true;
+        showAlert(
+          $('attAuthAlert'),
+          'warn',
+          vaultedAdminPin
+            ? 'Office Admin PIN was updated on another device: enter the current Office Admin PIN below once to re-sync this browser.'
+            : 'New browser detected: enter your current Office Admin PIN below once to link this device, then press Sign In.'
+        );
         if ($('attCeoLinkAdminInput')) $('attCeoLinkAdminInput').focus();
       } else {
+        if (hasVault && $('attCeoRelinkBtn') && $('attCeoLinkWrap') && $('attCeoLinkWrap').hidden) {
+          $('attCeoRelinkBtn').hidden = false;
+        }
         showAlert($('attAuthAlert'), 'error', linkAdminPin ? 'Incorrect CEO Master PIN or Office Admin PIN.' : 'Incorrect CEO Master PIN.');
       }
     }
     return false;
+  }
+
+  if ($('attCeoRelinkBtn')) {
+    $('attCeoRelinkBtn').addEventListener('click', () => {
+      if ($('attCeoLinkWrap')) $('attCeoLinkWrap').hidden = false;
+      $('attCeoRelinkBtn').hidden = true;
+      if ($('attCeoLinkAdminInput')) $('attCeoLinkAdminInput').focus();
+    });
   }
 
   if ($('attCeoForm')) {
@@ -2309,6 +2330,14 @@
     if (CEO_ONLY_MUTATIONS.has(payload.action) && !isCeoUnlocked()) {
       showAlert($('attAdminAlert'), 'error', 'This critical action is restricted to CEO / Director Login.');
       return {ok: false, message: 'CEO Login required.'};
+    }
+    if (payload.action === 'delete_class' && !isCeoUnlocked()) {
+      const targetCls = ((portalData && portalData.classes) || []).find(c => c.name === payload.className);
+      const stuCount = targetCls && Array.isArray(targetCls.students) ? targetCls.students.length : 0;
+      if (stuCount > 0) {
+        showAlert($('attAdminAlert'), 'error', 'Cannot delete "' + payload.className + '" in Office Admin because it has ' + stuCount + (stuCount === 1 ? ' enrolled student' : ' enrolled students') + '. Reassign its students first, or use CEO / Director Login.');
+        return {ok: false, message: 'Batch is not empty.'};
+      }
     }
     const wasCeo = isCeoUnlocked();
     busy = true;
@@ -3103,7 +3132,16 @@
 
   $('admDeleteClassBtn').addEventListener('click', async () => {
     if (!admClass) return;
-    if (!window.confirm('Delete "' + admClass + '" and all students inside this batch?')) return;
+    const cObj = ((portalData && portalData.classes) || []).find(c => c.name === admClass);
+    const stuCount = cObj && Array.isArray(cObj.students) ? cObj.students.length : 0;
+    if (stuCount > 0 && !isCeoUnlocked()) {
+      showAlert($('attAdminAlert'), 'error', 'Cannot delete "' + admClass + '" in Office Admin while ' + stuCount + (stuCount === 1 ? ' student is' : ' students are') + ' enrolled inside it. Reassign the students to another batch first, or use CEO / Director Login.');
+      return;
+    }
+    const confirmMsg = stuCount > 0
+      ? ('Permanently delete "' + admClass + '" along with all ' + stuCount + ' enrolled student(s), their attendance, and test marks?')
+      : ('Delete empty batch "' + admClass + '"?');
+    if (!window.confirm(confirmMsg)) return;
     const res = await runAdminMutation({action: 'delete_class', className: admClass});
     if (res && res.ok) {
       $('admClassForm').hidden = true;
@@ -4361,8 +4399,8 @@
       }
     }
 
-    // 3. Delete & Merge Buttons Visibility (CEO-only in Admin Tab 5; allowed for Teacher in their own subject)
-    const allowTestDestructive = dom.prefix !== 'adm' || isCeoUnlocked();
+    // 3. Delete & Merge Buttons Visibility (Restricted from Office Admin across both Admin Tab 5 and Mark Attendance Tab 2!)
+    const allowTestDestructive = unlockedRole !== 'admin';
     if (dom.deleteBtn) dom.deleteBtn.hidden = !(allowTestDestructive && st.mode === 'edit' && st.originalTestName);
     if (dom.mergeOpenBtn) dom.mergeOpenBtn.hidden = !(allowTestDestructive && st.mode === 'edit' && st.originalTestName && tests.length >= 2);
 
@@ -4489,7 +4527,7 @@
     if (!box) return;
     box.replaceChildren();
     const st = dom.state;
-    if ((dom.prefix === 'adm' && !isCeoUnlocked()) || !st.mergeOpen || st.mode !== 'edit' || tests.length < 2) {
+    if (unlockedRole === 'admin' || !st.mergeOpen || st.mode !== 'edit' || tests.length < 2) {
       box.hidden = true;
       return;
     }
@@ -4906,6 +4944,10 @@
   async function submitMarksEditorDelete(dom, cObj, subject) {
     const st = dom.state;
     if (busy || !cObj || !subject || st.mode !== 'edit' || !st.originalTestName) return;
+    if (unlockedRole === 'admin') {
+      showAlert(dom.alertBox, 'error', 'Deleting an entire saved test is restricted to CEO / Director or the Subject Teacher.');
+      return;
+    }
     if (!window.confirm('Delete all saved marks for "' + st.originalTestName + '"?')) return;
     const deletedName = st.originalTestName;
     const deletedTeacherId = st.originalTeacherId;
@@ -4940,6 +4982,10 @@
   async function submitMarksEditorMerge(dom, cObj, subject, viewerTeacher, targetTest) {
     const st = dom.state;
     if (busy || !cObj || !subject || st.mode !== 'edit' || !st.originalTestName || !targetTest) return;
+    if (unlockedRole === 'admin') {
+      showAlert(dom.alertBox, 'error', 'Merging or deleting tests is restricted to CEO / Director or the Subject Teacher.');
+      return;
+    }
     const sourceName = st.originalTestName;
     const alertBox = dom.alertBox;
 
@@ -5365,7 +5411,7 @@
     $('attTeacherSubheading').textContent = subText;
     $('attTeacherSubheading').hidden = !subText;
 
-    const hasMyLog = Boolean(me) || unlockedRole === 'admin';
+    const hasMyLog = Boolean(me) || unlockedRole === 'admin' || isCeoUnlocked();
     if ($('tMyLogTabBtn')) $('tMyLogTabBtn').hidden = !hasMyLog;
     if (!hasMyLog && tTab === 'mylog') tTab = 'attendance';
 
@@ -5554,7 +5600,7 @@
 
     refreshTeacherAttStateBadge();
     $('attResetPresentBtn').hidden = absentCount === 0;
-    $('attClearDateBtn').hidden = !tHasSavedRecord;
+    $('attClearDateBtn').hidden = !tHasSavedRecord || unlockedRole === 'admin';
 
     enrolled.forEach((stu, idx) => {
       const isAbs = tAbsentSet.has(stu.id);
@@ -5653,6 +5699,10 @@
 
   async function submitTeacherMark(clearFlag) {
     if (busy || !portalData) return;
+    if (clearFlag && unlockedRole === 'admin') {
+      showAlert($('tAttSaveAlert') || $('attTeacherAlert'), 'error', 'Clearing an entire saved attendance record is restricted to CEO / Director or the Subject Teacher.');
+      return;
+    }
     if (clearFlag && !window.confirm('Clear saved attendance record for ' + humanDate(tDate) + '?')) return;
     busy = true;
     const saveBtn = $('attSaveBtn');
@@ -5822,6 +5872,7 @@
       return;
     }
 
+    const allowSubjectRemove = unlockedRole !== 'admin';
     const wrap = el('div', 'att-table-wrap');
     const tbl = el('table', 'att-table');
     const thead = el('thead');
@@ -5829,41 +5880,14 @@
     hr.append(
       el('th', 'col-idx', '#'),
       el('th', 'col-name', 'Student Name'),
-      el('th', 'col-left', dailyOnly ? 'Attendance Mode' : 'Subject'),
-      el('th', '', 'Action')
+      el('th', 'col-left', dailyOnly ? 'Attendance Mode' : 'Subject')
     );
+    if (allowSubjectRemove) hr.append(el('th', '', 'Action'));
     thead.append(hr);
 
     const tbody = el('tbody');
     enrolled.forEach((stu, idx) => {
       const tr = el('tr');
-      const actTd = el('td');
-      const remBtn = el('button', 'att-sm-btn', 'Remove');
-      remBtn.type = 'button';
-      remBtn.style.color = '#c8161d';
-      remBtn.addEventListener('click', async () => {
-        if (!window.confirm('Remove ' + stu.name + ' from ' + scopeTitle + '?')) return;
-        if (busy) return;
-        const stuAlertBox = $('tStuSaveAlert') || $('attTeacherAlert');
-        busy = true;
-        clearTeacherAlerts();
-        const res = await apiPost({
-          action: 'teacher_remove_student',
-          code: activeCode,
-          studentId: stu.id,
-          className: cObj.name,
-          subject: tSubject
-        });
-        busy = false;
-        if (!res || !res.ok) {
-          showAlert(stuAlertBox, 'error', (res && res.message) || 'Could not remove student.');
-          return;
-        }
-        applyPortalData(res, false);
-        showAlert(stuAlertBox, 'ok', res.notice || ('Removed ' + stu.name + '.'));
-      });
-      actTd.append(remBtn);
-
       const nameTd = el('td', 'col-name');
       nameTd.append(document.createTextNode(stu.name));
       const ctxTag = studentContextTagText(stu);
@@ -5875,9 +5899,37 @@
       tr.append(
         el('td', 'col-idx', String(idx + 1).padStart(2, '0')),
         nameTd,
-        el('td', 'col-left', modeText),
-        actTd
+        el('td', 'col-left', modeText)
       );
+      if (allowSubjectRemove) {
+        const actTd = el('td');
+        const remBtn = el('button', 'att-sm-btn', 'Remove');
+        remBtn.type = 'button';
+        remBtn.style.color = '#c8161d';
+        remBtn.addEventListener('click', async () => {
+          if (!window.confirm('Remove ' + stu.name + ' from ' + scopeTitle + '?')) return;
+          if (busy) return;
+          const stuAlertBox = $('tStuSaveAlert') || $('attTeacherAlert');
+          busy = true;
+          clearTeacherAlerts();
+          const res = await apiPost({
+            action: 'teacher_remove_student',
+            code: activeCode,
+            studentId: stu.id,
+            className: cObj.name,
+            subject: tSubject
+          });
+          busy = false;
+          if (!res || !res.ok) {
+            showAlert(stuAlertBox, 'error', (res && res.message) || 'Could not remove student.');
+            return;
+          }
+          applyPortalData(res, false);
+          showAlert(stuAlertBox, 'ok', res.notice || ('Removed ' + stu.name + '.'));
+        });
+        actTd.append(remBtn);
+        tr.append(actTd);
+      }
       tbody.append(tr);
     });
     tbl.append(thead, tbody);
