@@ -2195,8 +2195,8 @@
     if (subEl) {
       subEl.hidden = false;
       subEl.textContent = isCeo
-        ? 'Full institute authority: batches, faculty codes, student deletions, PIN resets, test deletions, and security PINs.'
-        : 'Day-to-day operations: add or update students, mobile numbers, attendance, holidays, and test marks.';
+        ? 'Full institute authority: faculty codes, student deletions, PIN resets, test deletions, batches, and security PINs.'
+        : 'Day-to-day operations: manage classes & batches, add or update students, mobile numbers, attendance, holidays, and test marks.';
     }
     if (codesTabBtn) {
       codesTabBtn.textContent = isCeo ? '3. Codes & Security' : '3. Login Directory';
@@ -2294,8 +2294,6 @@
   }
 
   const CEO_ONLY_MUTATIONS = new Set([
-    'save_class',
-    'delete_class',
     'remove_student',
     'reset_student_pin',
     'save_teacher',
@@ -2493,9 +2491,8 @@
 
     const isCeo = isCeoUnlocked();
     const cObj = allClasses.find(c => c.name === admClass);
-    if ($('admNewClassBtn')) $('admNewClassBtn').hidden = !isCeo;
-    $('admEditClassBtn').hidden = !isCeo || !cObj;
-    if (!isCeo && $('admClassForm')) $('admClassForm').hidden = true;
+    if ($('admNewClassBtn')) $('admNewClassBtn').hidden = false;
+    $('admEditClassBtn').hidden = !cObj;
     $('admAddStuCard').hidden = !cObj;
     $('admRosterCard').hidden = !allClasses.length;
     renderFacultyStrip($('admBatchFacultyBar'), cObj, '__ALL__', isCeo);
