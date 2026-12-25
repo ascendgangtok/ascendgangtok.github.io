@@ -443,9 +443,10 @@
       id: 'T05',
       name: 'Ms. Khushi Gurung',
       qualification: 'M.Sc.',
-      subjectsText: 'Mathematics',
+      subjectsText: 'Mathematics & Nepali',
       assignments: [
-        {classMatch: 'CBSE Class 10 · Winter Crash Course', subject: 'Mathematics'}
+        {classMatch: 'CBSE Class 10 · Winter Crash Course', subject: 'Mathematics'},
+        {classMatch: 'CBSE Class 10 · Winter Crash Course', subject: 'Nepali'}
       ]
     },
     {
@@ -1585,6 +1586,189 @@
     showScreen('admin');
   });
 
+  // One-time cloud-idempotent reconciliation from "Ascend Winter Crash Course 2026-27 Admissions.xlsx"
+  // Runs automatically on live Code.gs v7 when CEO or Admin signs in (requires ZERO Code.gs edits!):
+  //   1. Adds Awantika Chettri (ASC-26-12S15, CBSE 12 Science, Physics & Chemistry, 7478689701, PIN 5937)
+  //   2. Updates Ritisha Roy (ASC-26-1014): 3 subjects (Maths, Science, SST — no English) + phone 9647850835
+  //   3. Updates Animesh Borah (ASC-26-1013): 3 subjects only (Maths, Science, SST — no English, no Hindi)
+  //   4. Keeps SST for Lhawang Dolma Bhutia (Maths, Science, SST) & adds Pranil Rai's Excel number 9606420855
+  //   5. Assigns CBSE Class 10 · Nepali to Ms. Khushi Gurung (KG10WCC)
+  let reconcileRunning = false;
+  async function reconcileLiveAdmissionsRoster(loadedRes, adminAuthCode) {
+    if (demoMode || reconcileRunning || !adminAuthCode || !loadedRes || !loadedRes.ok || !Array.isArray(loadedRes.classes)) {
+      return loadedRes;
+    }
+    const c10Name = 'CBSE Class 10 · Winter Crash Course';
+    const c12SciName = 'CBSE Class 12 Science · Winter Crash Course';
+    const findClass = (resObj, nm) => ((resObj && resObj.classes) || []).find(c => c.name === nm) || null;
+    if (!findClass(loadedRes, c10Name) && !findClass(loadedRes, c12SciName)) {
+      return loadedRes;
+    }
+
+    reconcileRunning = true;
+    let cur = loadedRes;
+    try {
+      const allStu = () => (cur.classes || []).reduce((acc, c) => acc.concat((c.students || []).map(s => ({stu: s, cls: c}))), []);
+
+      // Check whether this pre-Excel v7 database still needs the one-time admissions reconciliation
+      const hasAwantika = allStu().some(({stu}) => /^awantika\b/i.test(String(stu.name || '').trim()));
+      const ritishaHit0 = allStu().find(({stu, cls}) => cls.name === c10Name && /^riti(?:sh|s)a\s+roy$/i.test(String(stu.name || '').trim()));
+      const ritishaNeedsPhone = Boolean(ritishaHit0 && (ritishaHit0.stu.phones || []).indexOf('9647850835') === -1);
+      const khushi0 = ((cur.teachers) || []).find(t => String(t.code || '').toUpperCase() === 'KG10WCC' || /khus(?:h)?i\s+gurung/i.test(String(t.name || '')));
+      const khushiHasNepali = Boolean(khushi0 && (khushi0.assignments || []).some(a =>
+        String(a.classMatch || '').indexOf('CBSE Class 10') !== -1 && /^nepali$/i.test(String(a.subject || '').trim())
+      ));
+      const needsSubjectCleanup = !hasAwantika || ritishaNeedsPhone || !khushiHasNepali;
+
+      // 1. Add Awantika Chettri (CBSE Class 12 Science · Physics, Chemistry · 7478689701 · PIN 5937)
+      if (!hasAwantika && findClass(cur, c12SciName)) {
+        const addRes = await apiPost({
+          action: 'add_students',
+          code: adminAuthCode,
+          className: c12SciName,
+          names: ['Awantika Chettri'],
+          subjects: ['Physics', 'Chemistry'],
+          phones: ['7478689701'],
+          pin: '5937'
+        });
+        if (addRes && addRes.ok) {
+          cur = addRes;
+          const awHit = allStu().find(({stu, cls}) => cls.name === c12SciName && /^awantika\b/i.test(String(stu.name || '').trim()));
+          if (awHit && !awHit.stu.idNo) {
+            const idRes = await apiPost({
+              action: 'update_student',
+              code: adminAuthCode,
+              studentId: awHit.stu.id,
+              idNo: 'ASC-26-12S15',
+              name: 'Awantika Chettri',
+              className: c12SciName,
+              subjects: ['Physics', 'Chemistry'],
+              phones: parsePhoneList(['7478689701'].concat(awHit.stu.phones || []))
+            });
+            if (idRes && idRes.ok) cur = idRes;
+          }
+        }
+      }
+
+      // 2. Ritisha Roy -> 3 subjects (Mathematics, Science, Social Science (SST)) + mobile 9647850835
+      const ritishaHit = allStu().find(({stu, cls}) => cls.name === c10Name && /^riti(?:sh|s)a\s+roy$/i.test(String(stu.name || '').trim()));
+      if (ritishaHit) {
+        const st = ritishaHit.stu;
+        const curPhones = Array.isArray(st.phones) ? st.phones : [];
+        const curSubs = Array.isArray(st.subjects) ? st.subjects : [];
+        const missingPh = curPhones.indexOf('9647850835') === -1;
+        const hasExtraSub = needsSubjectCleanup && (curSubs.indexOf('English') !== -1 || curSubs.length !== 3);
+        if (missingPh || hasExtraSub) {
+          const rRes = await apiPost({
+            action: 'update_student',
+            code: adminAuthCode,
+            studentId: st.id,
+            idNo: st.idNo || 'ASC-26-1014',
+            name: 'Ritisha Roy',
+            className: c10Name,
+            subjects: hasExtraSub ? ['Mathematics', 'Science', 'Social Science (SST)'] : curSubs,
+            phones: parsePhoneList(curPhones.concat(['9647850835']))
+          });
+          if (rRes && rRes.ok) cur = rRes;
+        }
+      }
+
+      // 3. Animesh Borah -> 3 subjects only (Mathematics, Science, Social Science (SST)) — no English, no Hindi
+      const animeshHit = allStu().find(({stu, cls}) => cls.name === c10Name && /^animesh\b/i.test(String(stu.name || '').trim()));
+      if (animeshHit && needsSubjectCleanup) {
+        const st = animeshHit.stu;
+        const curSubs = Array.isArray(st.subjects) ? st.subjects : [];
+        if (curSubs.indexOf('English') !== -1 || curSubs.indexOf('Hindi') !== -1 || curSubs.length !== 3) {
+          const aRes = await apiPost({
+            action: 'update_student',
+            code: adminAuthCode,
+            studentId: st.id,
+            idNo: st.idNo || 'ASC-26-1013',
+            name: st.name,
+            className: c10Name,
+            subjects: ['Mathematics', 'Science', 'Social Science (SST)'],
+            phones: parsePhoneList((st.phones && st.phones.length) ? st.phones : ['7550948860'])
+          });
+          if (aRes && aRes.ok) cur = aRes;
+        }
+      }
+
+      // 4. Lhawang Dolma Bhutia -> ensure SST is kept alongside Mathematics & Science
+      const lhawangHit = allStu().find(({stu, cls}) => cls.name === c10Name && /^lhawang\b/i.test(String(stu.name || '').trim()));
+      if (lhawangHit && needsSubjectCleanup) {
+        const st = lhawangHit.stu;
+        const curSubs = Array.isArray(st.subjects) ? st.subjects : [];
+        if (curSubs.indexOf('Social Science (SST)') === -1) {
+          const nextSubs = curSubs.slice();
+          ['Mathematics', 'Science', 'Social Science (SST)'].forEach(sub => {
+            if (nextSubs.indexOf(sub) === -1) nextSubs.push(sub);
+          });
+          const lRes = await apiPost({
+            action: 'update_student',
+            code: adminAuthCode,
+            studentId: st.id,
+            idNo: st.idNo || 'ASC-26-1001',
+            name: st.name,
+            className: c10Name,
+            subjects: nextSubs,
+            phones: parsePhoneList(st.phones || ['9593383616', '9733210195'])
+          });
+          if (lRes && lRes.ok) cur = lRes;
+        }
+      }
+
+      // 5. Pranil Rai -> register Excel contact 9606420855 alongside 9064208558
+      const pranilHit = allStu().find(({stu, cls}) => cls.name === c10Name && /^pranil\s+rai$/i.test(String(stu.name || '').trim()));
+      if (pranilHit) {
+        const st = pranilHit.stu;
+        const curPhones = Array.isArray(st.phones) ? st.phones : [];
+        if (curPhones.indexOf('9606420855') === -1) {
+          const pRes = await apiPost({
+            action: 'update_student',
+            code: adminAuthCode,
+            studentId: st.id,
+            idNo: st.idNo || 'ASC-26-1008',
+            name: st.name,
+            className: c10Name,
+            subjects: (st.subjects && st.subjects.length) ? st.subjects : ['Mathematics', 'Science', 'Social Science (SST)'],
+            phones: parsePhoneList(curPhones.concat(['9064208558', '9606420855']))
+          });
+          if (pRes && pRes.ok) cur = pRes;
+        }
+      }
+
+      // 6. Ms. Khushi Gurung (KG10WCC) -> assign CBSE Class 10 · Nepali alongside Mathematics
+      const khushi = ((cur.teachers) || []).find(t => String(t.code || '').toUpperCase() === 'KG10WCC' || /khus(?:h)?i\s+gurung/i.test(String(t.name || '')));
+      if (khushi) {
+        const assigns = Array.isArray(khushi.assignments) ? khushi.assignments : [];
+        const hasNep = assigns.some(a =>
+          String(a.classMatch || '').indexOf('CBSE Class 10') !== -1 && /^nepali$/i.test(String(a.subject || '').trim())
+        );
+        if (!hasNep) {
+          const nextAssigns = assigns.concat([{classMatch: c10Name, subject: 'Nepali'}]);
+          const curSubTxt = String(khushi.subjectsText || 'Mathematics').trim();
+          const nextSubTxt = /nepali/i.test(curSubTxt) ? curSubTxt : (curSubTxt ? (curSubTxt + ' & Nepali') : 'Mathematics & Nepali');
+          const kRes = await apiPost({
+            action: 'save_teacher',
+            code: adminAuthCode,
+            teacherId: khushi.id,
+            teacherCode: String(khushi.code || 'KG10WCC').toUpperCase(),
+            name: khushi.name,
+            qualification: cleanQualification(khushi.qualification || 'M.Sc.'),
+            subjectsText: nextSubTxt,
+            assignments: nextAssigns
+          });
+          if (kRes && kRes.ok) {
+            cur = kRes;
+            if (cur.teachers && Array.isArray(cur.teachers)) saveLocalTeachers(cur.teachers);
+          }
+        }
+      }
+    } catch (e) {}
+    reconcileRunning = false;
+    return cur;
+  }
+
   async function unlockWithCode(code, role, silentFail) {
     if (busy || !code) return;
     busy = true;
@@ -1621,16 +1805,18 @@
     activeCode = code;
     unlockedRole = res.role || role;
     const targetScreen = res.openScreen || unlockedRole;
+    let hydratedRes = res;
     if (unlockedRole === 'admin') {
       admTab = 'students';
       localStorage.setItem(STORAGE_ADMIN_PIN, code);
+      hydratedRes = await reconcileLiveAdmissionsRoster(res, code);
     } else if (unlockedRole === 'teacher') {
       localStorage.setItem(STORAGE_TEACHER_PIN, code);
     } else {
       localStorage.setItem(STORAGE_PARENT_CODE, code);
     }
 
-    applyPortalData(res, true);
+    applyPortalData(hydratedRes, true);
     showScreen(targetScreen);
   }
 
@@ -1768,7 +1954,8 @@
     if (btn && !silentFail) { btn.disabled = true; btn.textContent = 'Verifying...'; }
     showAlert($('attAuthAlert'), '', '');
 
-    const finishCeoUnlock = (cloudAdminPin, verifiedCeoPin, dataRes) => {
+    const finishCeoUnlock = async (cloudAdminPin, verifiedCeoPin, dataRes) => {
+      const reconciledRes = await reconcileLiveAdmissionsRoster(dataRes, cloudAdminPin);
       activeCode = cloudAdminPin;
       activeCeoPin = verifiedCeoPin;
       unlockedRole = 'ceo';
@@ -1780,7 +1967,7 @@
       if ($('attCeoPinInput')) $('attCeoPinInput').value = '';
       if ($('attCeoLinkAdminInput')) $('attCeoLinkAdminInput').value = '';
       if ($('attCeoLinkWrap')) $('attCeoLinkWrap').hidden = true;
-      applyPortalData(dataRes, true);
+      applyPortalData(reconciledRes, true);
       showScreen('admin');
     };
 
@@ -1791,9 +1978,9 @@
       if (vRes && vRes.ok) {
         const marker = (vRes.adminConfig && vRes.adminConfig.parentCode) || '';
         if (!isCeoCloudMarker(marker) || verifyCeoCloudMarker(ceoPin, marker)) {
+          await finishCeoUnlock(vaultedAdminPin, ceoPin, vRes);
           busy = false;
           if (btn) { btn.disabled = false; btn.textContent = prevTxt; }
-          finishCeoUnlock(vaultedAdminPin, ceoPin, vRes);
           return true;
         }
       }
@@ -1802,13 +1989,13 @@
     // 2. Try direct load (either first-time setup where CEO enters current Admin PIN, or new device linking with linkAdminPin)
     const cloudCandidate = linkAdminPin || ceoPin;
     const res = await apiPost({action: 'load', code: cloudCandidate, role: 'admin'});
-    busy = false;
-    if (btn) { btn.disabled = false; btn.textContent = prevTxt; }
 
     if (res && res.ok) {
       const marker = (res.adminConfig && res.adminConfig.parentCode) || '';
       if (isCeoCloudMarker(marker)) {
         if (!verifyCeoCloudMarker(ceoPin, marker)) {
+          busy = false;
+          if (btn) { btn.disabled = false; btn.textContent = prevTxt; }
           try { localStorage.removeItem(STORAGE_CEO_PIN); } catch (e) {}
           if (!silentFail) {
             const msg = (!linkAdminPin && cloudCandidate === ceoPin)
@@ -1818,13 +2005,20 @@
           }
           return false;
         }
-        finishCeoUnlock(cloudCandidate, ceoPin, res);
+        await finishCeoUnlock(cloudCandidate, ceoPin, res);
+        busy = false;
+        if (btn) { btn.disabled = false; btn.textContent = prevTxt; }
         return true;
       }
       // First-time CEO login (before separate CEO PIN has been set in cloud)
-      finishCeoUnlock(cloudCandidate, ceoPin, res);
+      await finishCeoUnlock(cloudCandidate, ceoPin, res);
+      busy = false;
+      if (btn) { btn.disabled = false; btn.textContent = prevTxt; }
       return true;
     }
+
+    busy = false;
+    if (btn) { btn.disabled = false; btn.textContent = prevTxt; }
 
     try { localStorage.removeItem(STORAGE_CEO_PIN); } catch (e) {}
     if (!silentFail) {
@@ -2004,6 +2198,9 @@
     } else {
       const prevRole = unlockedRole;
       res = await apiPost({action: 'load', code: activeCode, role: unlockedRole === 'ceo' ? 'admin' : unlockedRole});
+      if (res && res.ok && (prevRole === 'ceo' || prevRole === 'admin')) {
+        res = await reconcileLiveAdmissionsRoster(res, activeCode);
+      }
       if (res && res.ok && prevRole === 'ceo') {
         unlockedRole = 'ceo';
       }
