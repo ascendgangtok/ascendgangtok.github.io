@@ -541,7 +541,8 @@ Decisions approved by the institute on 19 November 2026.
 
 
 ## January 2027 Session Launch: Regular Tuition (`regular-tuition.html`) & Faculty Sync
-- Added `regular-tuition.html` (`https://ascendgangtok.com/regular-tuition.html`) and included it in `sitemap.xml` and the shared top `<nav>` (keeping `winter-crash-course-2026-27.html` simplified and live on `courses.html` and in the shared `<footer>`).
+- Added `regular-tuition.html` (`https://ascendgangtok.com/regular-tuition.html`) and included it in `sitemap.xml`.
+- Streamlined the shared header `<nav>` across all 43 public HTML pages from 10 small links into **6 larger, spacious single-row tabs (`14.5px`)** with two clean dropdown menus: **Home**, **Courses ▾** (*Regular Tuition, Home Tuition, Winter Crash Course, All Courses*), **Study Material ▾** (*Study Notes, Question Papers, Practice Quizzes*), **Faculty**, **Results**, and **About & Contact** (collapsing cleanly into an expandable mobile drawer below `1020px`).
 - Updated `index.html`, `courses.html`, `about.html`, and shared footers for **Regular Tuition — Academic Session 2027 (Admissions Open from January 2027)** covering **Classes VI–XII** (Foundation, Secondary Boards, Senior Secondary Science & NEET, and Humanities across CBSE, ICSE/ISC & IGCSE).
 - Highlighted the three regular learning modes (**Small-Batch Classroom Tuition [max 15]**, **One-to-One Regular Tuition at Ascend Centre**, and **Home Tuition across Gangtok**), **In-House Printed Study Material & Practice Library**, and **Student Progress Tracking via the Attendance & Marks Portal**.
 - Synced `faculty.html` (cards and JSON-LD `employee` list) with the 12 active teachers in the live Attendance & Marks Portal across Science, Mathematics, and Humanities, and removed former teachers and their unused photos from `assets/faculty/`.
