@@ -227,4 +227,62 @@ p.review-source img{width:36px;height:36px;flex:0 0 36px;margin-right:-4px}
 
 
 /* Brand name fits cleanly beside the six-item navigation */
-@media(min-width:1021px){.brand-name{font-size:13px;letter-spacing:.22px}}
+@media(min-width:1021px){.brand-name{font-size:13.5px;letter-spacing:.2px}}
+
+/* ===== Human editorial typography & calm library pass (December 2026) ===== */
+.brand-location{font-size:11.5px}
+@media(max-width:820px){.brand-location{font-size:10.5px}}
+.btn{font-size:15px;font-weight:700}
+.eyebrow{font-size:12.5px;font-weight:700;letter-spacing:.55px}
+.wcc-strip{font-size:14px;padding:8px 16px}
+.social-line,.page-breadcrumb,.breadcrumb,.notes-hint,.chapter-nav,.service-hero small,.review-source,p.review-source{font-size:14px}
+.trust strong{font-size:16px}.trust small{font-size:14.5px}
+.link-card b,.resource-link{font-size:14.5px;font-weight:700}
+.text-link{font-size:15px;font-weight:700}
+.mini-benefits span{font-size:14px}
+.page-links>a>span{font-size:13px}.page-links b{font-size:17.5px}
+.cta-band span{font-size:12.5px;letter-spacing:.7px}.cta-band p{font-size:16px}
+.chips span,.notes-stats span,.notes-meta span,.library-steps span{font-size:13.5px;font-weight:600}
+.fact-card dt,.wcc-facts dt,.wcc-glance dt,.contact-cards small{font-size:12px;font-weight:700;letter-spacing:.45px}
+.wcc-facts dd,.wcc-glance dd{font-size:15.5px;line-height:1.5}
+.programme-card>span,.course-row>div:nth-child(3)>span,.teacher-role,.review-context{font-size:12.5px;font-weight:700;letter-spacing:.45px}
+.programme-card .min-note{font-size:14.5px}
+.course-number{font-size:13.5px}
+.footer-grid section>p,.footer-grid a{font-size:14.5px}
+.copyright{font-size:13.5px}
+@media(max-width:560px){.hero-actions .btn{font-size:14px;padding:0 14px}}
+
+/* Library pages: natural readable labels, clear action buttons, and clean chapter lists */
+.reveal{opacity:1;transform:none;transition:none}
+.hero-jump a{font-size:14px;font-weight:650;min-height:38px;padding:0 15px;white-space:nowrap}
+.board-label{font-size:12px;font-weight:750;letter-spacing:.45px;height:30px;padding:0 12px}
+.board-heading p{font-size:15.5px}
+.class-heading h3{font-size:20px}.class-heading span{font-size:14px;font-weight:600}
+.subject-heading{font-size:15px;font-weight:750;letter-spacing:0;text-transform:none;margin:26px 0 12px;padding-left:12px}
+.resource-card-top span{font-size:12.5px;font-weight:750;letter-spacing:.3px}
+.resource-card-top i{font-size:12.5px;font-weight:600;color:var(--muted)}
+.resource-card p{font-size:14.5px;line-height:1.55}
+.paper-pack p,.pack-strip p{font-size:15px;line-height:1.5}
+.paper-actions a,.paper-pack-actions .btn,.pack-strip-actions .btn{font-size:14px;font-weight:700;min-height:40px;padding:0 14px}
+.paper-row-card{padding:16px 22px}
+.paper-row-info h4{font-size:17.5px;line-height:1.35;margin:4px 0 0}
+
+/* Clean book-like chapter tables & expandable drawers on Study Notes */
+.doc-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.doc-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 18px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.doc-row-title{min-width:0;flex:1}
+.doc-row-title span{display:block;font-size:12.5px;font-weight:650;color:var(--muted);margin-bottom:2px}
+.doc-row-title h4{margin:0;font-size:16.5px;font-weight:700;line-height:1.35;color:var(--ink)}
+.doc-row-actions{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.doc-row-actions a{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 13px;border:1px solid #efc9ca;border-radius:8px;font-size:13.5px;font-weight:700;color:var(--red);white-space:nowrap}
+.doc-row-actions a:hover{background:#fff6f6}
+.doc-row-actions a.primary{background:var(--red);border-color:var(--red);color:#fff}
+.doc-row-actions a.primary:hover{background:var(--red-dark)}
+.chapter-drawer{margin-top:12px;border:1px solid var(--line);border-radius:12px;background:#fff;overflow:hidden}
+.chapter-drawer summary{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 20px;font-size:15.5px;font-weight:700;color:var(--ink);cursor:pointer;list-style:none}
+.chapter-drawer summary::-webkit-details-marker{display:none}
+.chapter-drawer summary span{font-size:14px;font-weight:650;color:var(--red)}
+.chapter-drawer[open] summary{border-bottom:1px solid var(--line);background:#fdfafa}
+.chapter-drawer-body{padding:16px 18px;background:#fcfcfc}
+@media(max-width:860px){.doc-grid{grid-template-columns:1fr}}
+@media(max-width:560px){.doc-row{flex-direction:column;align-items:stretch;gap:10px}.doc-row-actions{display:grid;grid-template-columns:1fr 1fr}}
