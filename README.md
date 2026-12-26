@@ -535,6 +535,13 @@ Decisions approved by the institute on 19 November 2026.
 
 
 ## Unlisted Attendance & Test Marks Portal (`attendance/`)
-- `attendance/index.html` (`https://ascendgangtok.com/attendance`) is an unlisted portal shared directly with teachers (`?mode=teacher`) and enrolled parents/students (`?code=...` or passcode entry).
-- Marked `noindex, nofollow, noarchive` and intentionally omitted from public navigation, `sitemap.xml`, and `robots.txt`.
+- `attendance/index.html` (`https://ascendgangtok.com/attendance`) is the private Parent, Student, Teacher & Admin portal (Mobile + 4-digit PIN sign-in; `?mode=teacher`, `?mode=admin`, `?mode=ceo`).
+- Marked `noindex, nofollow, noarchive` and intentionally omitted from `sitemap.xml` and `robots.txt` (linked on public pages with `rel="nofollow"` under Student Services / Progress Portal so enrolled families can reach the Mobile + PIN login screen directly).
 - Zero student names, passcodes, or attendance records sit in this GitHub repository: all data and access codes live in a private Google Sheet served by a separate Google Apps Script Web App (`../Registration_and_Admin/Attendance_and_Marks_Portal/Code.gs`). Paste the deployed Web App `/exec` URL into `attendance/attendance-config.js`.
+
+
+## January 2027 Session Launch: Regular Tuition (`regular-tuition.html`) & Faculty Sync
+- Added `regular-tuition.html` (`https://ascendgangtok.com/regular-tuition.html`) and included it in `sitemap.xml` and the shared top `<nav>` (keeping `winter-crash-course-2026-27.html` simplified and live on `courses.html` and in the shared `<footer>`).
+- Updated `index.html`, `courses.html`, `about.html`, and shared footers for **Regular Tuition — Academic Session 2027 (Admissions Open from January 2027)** covering **Classes VI–XII** (Foundation, Secondary Boards, Senior Secondary Science & NEET, and Humanities across CBSE, ICSE/ISC & IGCSE).
+- Highlighted the three regular learning modes (**Small-Batch Classroom Tuition [max 15]**, **One-to-One Regular Tuition at Ascend Centre**, and **Home Tuition across Gangtok**), **In-House Printed Study Material & Practice Library**, and **Student Progress Tracking via the Attendance & Marks Portal**.
+- Synced `faculty.html` (cards and JSON-LD `employee` list) with the 12 active teachers in the live Attendance & Marks Portal across Science, Mathematics, and Humanities, and removed former teachers and their unused photos from `assets/faculty/`.

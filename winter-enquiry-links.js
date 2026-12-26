@@ -27,7 +27,7 @@
       }
     });
   }
-  const routes = new Set(['/', '/index.html','/about.html','/courses.html','/winter-crash-course-2026-27.html','/winter-crash-course-registration.html']);
+  const routes = new Set(['/', '/index.html','/about.html','/courses.html','/regular-tuition.html','/winter-crash-course-2026-27.html','/winter-crash-course-registration.html']);
   document.querySelectorAll('a[href]').forEach(link => {
     const url = new URL(link.href, location.href);
     if (url.origin === location.origin && routes.has(url.pathname) && !link.getAttribute('href').startsWith('#')) {

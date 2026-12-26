@@ -133,7 +133,7 @@
 .teacher-quals li{margin:2px 0}
 .teacher-research{font-size:var(--text-support);line-height:1.55;color:var(--muted);margin:8px 0 0}
 .teacher-card>.teacher-exp{margin:auto 0 0;padding:6px 14px;border:1px solid #f1d5d6;border-radius:999px;background:#fff7f7;color:var(--ink);font-size:14.5px;font-weight:650;line-height:1.4}
-.teacher-card>:nth-last-child(2){margin-bottom:18px}
+.teacher-card:has(>.teacher-exp)>:nth-last-child(2){margin-bottom:18px}
 @media(min-width:1051px){.teacher-grid>.teacher-card:last-child:nth-child(3n+1){grid-column:2}}
 @media(max-width:560px){.teacher-card{padding:24px 18px 22px}.teacher-photo{width:108px;height:108px}}
 /* Course rows: tighter, readable, aligned buttons */
