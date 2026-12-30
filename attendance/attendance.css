@@ -24,7 +24,9 @@
 /* Clean Minimal Sign-In Card */
 .att-auth-wrap{max-width:430px;margin:16px auto 0}
 .att-auth-card{background:#fff;border:1px solid #e2e5ec;border-radius:12px;padding:32px 30px;box-shadow:0 4px 16px rgba(15,23,42,.05)}
-.att-auth-card h1{font-size:23px;font-weight:700;line-height:1.25;color:#111827;margin:0 0 18px}
+.att-auth-card h1{font-size:24px;font-weight:800;line-height:1.22;color:#111827;margin:0 0 4px;letter-spacing:-.02em}
+.att-auth-sub{margin:0 0 18px;font-size:14px;font-weight:500;color:#4b5563;letter-spacing:.01em}
+.att-auth-card.is-ceo-card h1{margin-bottom:18px}
 
 .att-role-tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px;margin:0 0 22px;background:#eef0f4;border-radius:9px}
 .att-role-tab{border:0;background:transparent;height:42px;padding:0 10px;border-radius:7px;font-size:15px;font-weight:600;color:#111827;cursor:pointer;transition:background .12s}
@@ -251,7 +253,7 @@
 /* Filter Pills */
 .att-pill-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .att-pill-row+.att-filter-bar{margin-top:14px;padding-top:14px;border-top:1px solid #f1f1f1}
-.att-pill{display:inline-flex;align-items:center;height:38px;padding:0 15px;border-radius:999px;border:1px solid #cfd4dc;background:#fff;color:#111827;font-size:14.5px;font-weight:600;cursor:pointer;transition:.15s}
+.att-pill{display:inline-flex;align-items:center;justify-content:center;min-height:38px;height:auto;padding:7px 15px;border-radius:999px;border:1px solid #cfd4dc;background:#fff;color:#111827;font-size:14.5px;font-weight:600;line-height:1.3;text-align:center;cursor:pointer;transition:.15s}
 .att-pill:hover{border-color:#111827;background:#f9fafb}
 .att-pill.is-active{background:#111827;border-color:#111827;color:#fff}
 .att-pill.is-sub.is-active{background:#111827;border-color:#111827;color:#fff}
@@ -470,11 +472,126 @@
   .att-share-btns .btn,.att-share-btns .att-sm-btn{flex:1 1 180px}
   .att-table th.col-idx,.att-table td.col-idx{display:none}
   .att-table th.col-name,.att-table td.col-name{min-width:132px;max-width:165px;padding:10px 10px}
+  .att-table td:first-child{min-width:128px}
   .att-table th,.att-table td{padding:10px 10px;font-size:14px}
+}
+
+/* ==========================================================================
+   My Ascend — Student Progress, Focus, SVG Marks Evolution & Study Library
+   ========================================================================== */
+.att-stu-header-row{display:flex;align-items:center;gap:14px;min-width:0}
+.att-stu-header-text{min-width:0}
+.att-stu-monogram{flex:0 0 44px;width:44px;height:44px;border-radius:50%;background:linear-gradient(135deg,#fff1f2 0%,#ffe4e6 100%);border:1.5px solid #fecdd3;color:#be123c;display:inline-flex;align-items:center;justify-content:center;font-size:16px;font-weight:800;letter-spacing:.5px;user-select:none}
+
+/* Weekly Focus & Missed-Class Recovery Card */
+.att-focus-card{border-left:4px solid #ef1c24;background:linear-gradient(180deg,#fff 0%,#fcfcfd 100%)}
+.att-focus-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.att-focus-kicker{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#be123c;margin-bottom:4px}
+.att-focus-badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;background:#fff1f2;border:1px solid #fecdd3;color:#9f1239;font-size:12px;font-weight:700;text-transform:none;letter-spacing:0}
+.att-focus-title{font-size:18.5px;font-weight:700;color:#111827;margin:0;line-height:1.3}
+.att-focus-why{margin:5px 0 0;font-size:14.5px;color:#374151;line-height:1.5}
+.att-focus-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px}
+.att-focus-btn{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:0 15px;border-radius:8px;border:1px solid #cfd4dc;background:#fff;color:#111827;font-size:14px;font-weight:600;text-decoration:none;cursor:pointer;transition:.15s;white-space:nowrap}
+.att-focus-btn:hover{border-color:#111827;background:#f9fafb;color:#111827}
+.att-focus-btn.is-primary{background:#ef1c24;border-color:#ef1c24;color:#fff}
+.att-focus-btn.is-primary:hover{background:#d5151d;border-color:#d5151d;color:#fff}
+.att-focus-btn.is-ghost{border-color:transparent;background:#f3f4f6;color:#111827}
+.att-focus-btn.is-ghost:hover{background:#e5e7eb}
+
+.att-rev-box{margin-top:14px;padding:11px 14px;border-radius:9px;background:#f8fafc;border:1px solid #e2e8f0;display:flex;flex-direction:column;gap:8px}
+.att-rev-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.att-rev-check{display:inline-flex;align-items:center;gap:9px;font-size:14px;font-weight:600;color:#111827;cursor:pointer;user-select:none}
+.att-rev-check input{width:17px;height:17px;accent-color:#15803d;margin:0;cursor:pointer}
+.att-rev-saved-tag{font-size:12px;color:#64748b;font-weight:500}
+.att-rev-spaced{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding-top:6px;border-top:1px dashed #cbd5e1}
+.att-rev-spaced label{display:inline-flex;align-items:center;gap:7px;font-size:13.5px;color:#334155;font-weight:500;cursor:pointer}
+.att-rev-spaced input{width:15px;height:15px;accent-color:#15803d;margin:0}
+
+/* Marks Evolution Chart, Subject Progress Bars & Target Calculator */
+.att-marks-analytics{margin-bottom:18px;padding-bottom:16px;border-bottom:1px solid #e5e8ef}
+.att-mprog-list{display:flex;flex-direction:column;gap:8px;margin-bottom:16px}
+.att-mprog-row{display:grid;grid-template-columns:minmax(120px,1.1fr) minmax(120px,1.6fr) auto;align-items:center;gap:12px;padding:9px 12px;border:1px solid #e5e8ef;border-radius:9px;background:#fcfcfd;cursor:pointer;transition:.14s}
+.att-mprog-row:hover{border-color:#cbd5e1;background:#f8fafc}
+.att-mprog-row.is-active{border-color:#111827;background:#f8fafc}
+.att-mprog-name{display:flex;flex-direction:column;min-width:0}
+.att-mprog-name b{font-size:14.5px;color:#111827}
+.att-mprog-name small{font-size:12.5px;color:#6b7280}
+.att-mprog-meta{display:inline-flex;align-items:center;gap:8px;justify-content:flex-end;white-space:nowrap}
+.att-trend-pill{display:inline-flex;align-items:center;padding:2.5px 9px;border-radius:999px;font-size:12.5px;font-weight:600;background:#f3f4f6;color:#374151;border:1px solid #e5e7eb}
+.att-trend-pill.is-up{background:#ecfdf3;color:#14532d;border-color:#bbf7d0}
+.att-trend-pill.is-focus{background:#fffbeb;color:#78350f;border-color:#fde68a}
+
+.att-chart-box{border:1px solid #e2e8f0;border-radius:11px;padding:14px 15px;background:#fcfcfd}
+.att-chart-top{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.att-chart-title{font-size:14.5px;font-weight:700;color:#111827}
+.att-kpi-mini-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.att-kpi-mini{background:#fff;border:1px solid #e5e8ef;border-radius:8px;padding:8px 11px}
+.att-kpi-mini span{display:block;font-size:12px;font-weight:600;color:#6b7280}
+.att-kpi-mini strong{display:block;font-size:17.5px;font-weight:800;color:#111827;margin-top:1px}
+.att-kpi-mini small{display:block;font-size:12px;color:#4b5563;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.att-svg-wrap{width:100%;overflow:hidden}
+.att-svg-chart{display:block;width:100%;height:auto;max-height:155px;overflow:visible}
+.att-chart-detail{margin-top:10px;padding:9px 12px;border-radius:8px;background:#fff;border:1px solid #e2e8f0;font-size:13.5px;color:#111827;display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.att-chart-remark{margin-top:8px;padding:9px 12px;border-radius:8px;background:#f8fafc;border-left:3px solid #111827;font-size:13.5px;color:#1f2937}
+
+.att-target-calc{margin-top:12px;border:1px solid #dfe3eb;border-radius:10px;background:#fff;overflow:hidden}
+.att-target-calc summary{padding:11px 14px;font-size:14.5px;font-weight:700;color:#111827;cursor:pointer;user-select:none;list-style:none;display:flex;align-items:center;justify-content:space-between;background:#fafbfc}
+.att-target-calc summary::-webkit-details-marker{display:none}
+.att-target-calc summary::after{content:"▾";font-size:13px;color:#4b5563;transition:transform .15s}
+.att-target-calc[open] summary::after{transform:rotate(180deg)}
+.att-target-body{padding:13px 14px;border-top:1px solid #e5e8ef}
+.att-target-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:end}
+.att-target-field label{display:block;font-size:12.5px;font-weight:600;color:#374151;margin-bottom:5px}
+.att-target-field select,.att-target-field input{width:100%;height:40px;padding:0 10px;border:1px solid #cfd4dc;border-radius:8px;font-size:14.5px;font-weight:600;color:#111827;background:#fff}
+.att-stepper-row{display:flex;align-items:center;gap:5px}
+.att-step-btn{height:40px;min-width:38px;padding:0 8px;border:1px solid #cfd4dc;border-radius:8px;background:#f9fafb;font-size:13.5px;font-weight:700;color:#111827;cursor:pointer}
+.att-step-btn:hover{background:#eef0f4}
+.att-target-result{margin-top:12px;padding:11px 13px;border-radius:9px;background:#f8fafc;border:1px solid #dbe3ee;font-size:14px;color:#111827;line-height:1.5}
+.att-target-result strong{color:#be123c;font-weight:800}
+.att-target-result.is-good{background:#ecfdf3;border-color:#bbf7d0}
+.att-target-result.is-good strong{color:#14532d}
+
+/* Contextual Catch-Up Pill in Attendance Log */
+.att-catchup-inline{display:inline-flex;align-items:center;gap:6px;margin-left:8px;flex-wrap:wrap;vertical-align:middle}
+.att-catchup-link{display:inline-flex;align-items:center;padding:2px 9px;border-radius:999px;background:#fff1f2;border:1px solid #fecdd3;color:#be123c;font-size:12.5px;font-weight:700;text-decoration:none;white-space:nowrap}
+.att-catchup-link:hover{background:#ef1c24;border-color:#ef1c24;color:#fff}
+.att-revised-mini{display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;background:#ecfdf3;border:1px solid #bbf7d0;color:#14532d;font-size:12px;font-weight:700}
+
+/* Personalized Study Library Card */
+.att-lib-hub-links{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:12px 0}
+.att-lib-search{width:100%;height:40px;padding:0 12px;border:1px solid #cfd4dc;border-radius:8px;font-size:14px;color:#111827;background:#fff;margin-bottom:10px}
+.att-lib-ch-list{display:flex;flex-direction:column;gap:7px}
+.att-lib-ch-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;border:1px solid #e5e8ef;border-radius:9px;background:#fcfcfd;flex-wrap:wrap}
+.att-lib-ch-info{display:flex;align-items:baseline;gap:8px;min-width:0;flex:1 1 200px}
+.att-lib-ch-num{font-size:12px;font-weight:700;color:#be123c;background:#fff1f2;padding:2px 7px;border-radius:5px;white-space:nowrap}
+.att-lib-ch-title{font-size:14.5px;font-weight:600;color:#111827}
+.att-lib-ch-links{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.att-lib-mini-link{display:inline-flex;align-items:center;height:31px;padding:0 10px;border-radius:6px;border:1px solid #cfd4dc;background:#fff;color:#111827;font-size:12.5px;font-weight:600;text-decoration:none;white-space:nowrap}
+.att-lib-mini-link:hover{border-color:#111827;background:#f3f4f6}
+.att-lib-mini-link.is-pri{background:#111827;border-color:#111827;color:#fff}
+.att-lib-mini-link.is-pri:hover{background:#ef1c24;border-color:#ef1c24}
+.att-lib-tip{margin-top:12px;padding:10px 13px;border-radius:9px;background:#f8fafc;border:1px solid #e2e8f0;font-size:13.5px;color:#334155;line-height:1.5}
+.att-lib-tip b{color:#111827}
+
+/* Teacher Quick-Remark Chips in Marks Editor */
+.att-quick-rem-bar{margin:0 0 12px;padding:10px 12px;border-radius:9px;background:#f8fafc;border:1px solid #dfe3eb}
+.att-quick-rem-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:7px;font-size:12.5px;font-weight:600;color:#374151;flex-wrap:wrap}
+.att-quick-rem-chips{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.att-qrem-chip{height:31px;padding:0 10px;border-radius:999px;border:1px solid #cfd4dc;background:#fff;color:#111827;font-size:12.5px;font-weight:600;cursor:pointer;transition:.12s}
+.att-qrem-chip:hover{border-color:#111827;background:#eef2f7}
+
+@media(max-width:680px){
+  .att-mprog-row{grid-template-columns:1fr auto}
+  .att-mprog-row .att-prog-track{grid-column:1/-1;grid-row:2}
+  .att-target-grid{grid-template-columns:1fr}
+  .att-kpi-mini-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .att-kpi-mini{padding:7px 8px}
+  .att-kpi-mini strong{font-size:15.5px}
 }
 @media print{
   @page{size:A4;margin:12mm 13mm 15mm}
-  .site-header,.att-header,.att-header-actions,.att-mode-tabs,#attParentTopActions,.att-search,.att-save-bar,.att-demo-banner,#admAddStuCard,#admClassForm,#admTeacherForm,#ceoFirstSetupCard,#ceoSecurityCodesCard,#admCoordinatorLinkCard,.att-btn-group,.att-batch-filter,.att-pill-row,.att-roster-actions,.att-parent-controls,.att-tap-hint,.att-show-more-wrap,.att-feedback-card,.att-mini-footer,.no-print{display:none!important}
+  .site-header,.att-header,.att-header-actions,.att-mode-tabs,#attParentTopActions,#attScopedSiblingCard,.att-search,.att-save-bar,.att-demo-banner,#admAddStuCard,#admClassForm,#admTeacherForm,#ceoFirstSetupCard,#ceoSecurityCodesCard,#admCoordinatorLinkCard,.att-btn-group,.att-batch-filter,.att-pill-row,.att-roster-actions,.att-parent-controls,.att-tap-hint,.att-show-more-wrap,.att-feedback-card,.att-mini-footer,.no-print{display:none!important}
   .att-print-letterhead{display:flex!important;align-items:center;justify-content:space-between;gap:16px;padding-bottom:10px;margin-bottom:12px;border-bottom:1.5px solid #111827}
   .att-print-brand{display:flex;align-items:center;gap:12px}
   .att-print-brand img{width:130px;height:auto}

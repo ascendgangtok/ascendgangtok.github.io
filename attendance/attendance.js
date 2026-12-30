@@ -17,6 +17,7 @@
   const STORAGE_STUDENT_DEVICE = 'ascend_att_student_device_v1';
   const STORAGE_STUDENT_PHONE = 'ascend_att_student_phone_v1';
   const STORAGE_LOCAL_NOTES = 'ascend_att_student_notes_v1';
+  const STORAGE_MY_ASCEND_PROGRESS = 'ascend_my_progress_v1';
   const STORAGE_TEACHER_PIN = 'ascend_att_teacher_pin';
   const STORAGE_ADMIN_PIN = 'ascend_att_admin_pin';
   const STORAGE_CEO_VAULT = 'ascend_att_ceo_vault_v1';
@@ -260,7 +261,20 @@
   let pSearch = '';
   let pFbCategory = 'Feedback';
   let pFbSender = 'Parent';
-  let pFbDraft = '';
+  let pFbDraftByStu = Object.create(null);
+  let pFocusSubByStu = Object.create(null);
+  let pChartSubByStu = Object.create(null);
+  let pChartPointByStu = Object.create(null);
+  let pLibSubByStu = Object.create(null);
+  let pLibFilterByStu = Object.create(null);
+  let pLibShowAllByStu = Object.create(null);
+
+  function getStudentFbDraft(stuId) {
+    return String(pFbDraftByStu[stuId || '_'] || '');
+  }
+  function setStudentFbDraft(stuId, val) {
+    pFbDraftByStu[stuId || '_'] = String(val || '');
+  }
 
   // Admin Marks Editor state
   const admMkState = {
@@ -1459,6 +1473,7 @@
 
     if (isCeoLogin) {
       $('attAuthTitle').textContent = 'CEO / Director Sign In';
+      if ($('attAuthSubtitle')) $('attAuthSubtitle').hidden = true;
       if (configured && $('attCeoForm')) {
         $('attCeoForm').hidden = false;
         let hasVault = false;
@@ -1479,8 +1494,10 @@
       return;
     }
 
+    if ($('attAuthSubtitle')) $('attAuthSubtitle').hidden = false;
+
     if (authRole === 'admin') {
-      $('attAuthTitle').textContent = 'Attendance & Marks';
+      $('attAuthTitle').textContent = 'My Ascend';
       $('attAuthLabel').textContent = 'Admin PIN';
       $('attCodeInput').placeholder = 'Enter Admin PIN';
       $('attAuthSubmit').textContent = 'Sign In';
@@ -1490,18 +1507,19 @@
         const st = await getServerStatusCached();
         if (authRole === 'admin' && st && st.ok && st.initialized === false) {
           $('attAuthTitle').textContent = 'First-Time Setup';
+          if ($('attAuthSubtitle')) $('attAuthSubtitle').hidden = true;
           $('attAuthForm').hidden = true;
           $('attInitForm').hidden = false;
         }
       }
     } else if (authRole === 'teacher') {
-      $('attAuthTitle').textContent = 'Attendance & Marks';
+      $('attAuthTitle').textContent = 'My Ascend';
       $('attAuthLabel').textContent = 'Teacher Code';
       $('attCodeInput').placeholder = 'Enter teacher code';
       $('attAuthSubmit').textContent = 'Sign In';
       $('attAuthForm').hidden = false;
     } else {
-      $('attAuthTitle').textContent = 'Attendance & Marks';
+      $('attAuthTitle').textContent = 'My Ascend';
       if ($('attParentPhoneForm')) $('attParentPhoneForm').hidden = false;
       else $('attAuthForm').hidden = false;
 
@@ -2156,6 +2174,7 @@
     unlockedRole = '';
     portalData = null;
     editingStudentId = '';
+    pFbDraftByStu = Object.create(null);
     tAttDirty = false;
     resetMarksEditorState(tMkState);
     resetMarksEditorState(admMkState);
@@ -2785,7 +2804,7 @@
     const manualUrl = buildManualUrl('parent');
     const oneTapUrl = stu.inviteToken ? buildStudentInviteUrl(stu) : '';
     const lines = [
-      'Ascend Coaching Institute — Private Student Attendance & Marks Portal',
+      'Ascend Coaching Institute — My Ascend (Student Progress, Attendance & Learning Portal)',
       'Student: ' + stu.name + (stu.idNo ? (' (' + stu.idNo + ')') : '') + (clsName ? (' · ' + clsName) : '')
     ];
     if (oneTapUrl) {
@@ -3500,7 +3519,7 @@
     const code = String(t.code || '').trim().toUpperCase();
     const oneTap = buildShareUrl('teacher', code);
     const manual = buildManualUrl('teacher');
-    return 'Ascend Coaching Institute — Faculty Attendance & Marks Portal\n' +
+    return 'Ascend Coaching Institute — My Ascend Faculty Portal\n' +
       'Teacher: ' + formatTeacherLabel(t) + (t.subjectsText ? ' (' + t.subjectsText + ')' : '') + '\n' +
       '1-Tap Direct Link: ' + oneTap + '\n' +
       '(Or open ' + manual + ' and enter your 7-digit Teacher Code: ' + code + ')\n' +
@@ -4859,6 +4878,45 @@
       dom.toggleRemarksBtn.textContent = st.showRemarks ? 'Hide Remarks' : '+ Add Remarks';
     }
 
+    // 1-Tap Teacher Quick-Remark Chips (Pure input helper — zero change to save payload!)
+    let activeRemTarget = null;
+    const quickRemList = (window.ASCEND_LEARNING_CATALOG && Array.isArray(window.ASCEND_LEARNING_CATALOG.TEACHER_QUICK_REMARKS))
+      ? window.ASCEND_LEARNING_CATALOG.TEACHER_QUICK_REMARKS
+      : ['Good improvement', 'Strong conceptual clarity', 'Revise formulas & units', 'Show intermediate steps', 'Practise numericals daily'];
+    const quickRemBar = el('div', 'att-quick-rem-bar no-print');
+    quickRemBar.hidden = !st.showRemarks;
+    const quickRemTop = el('div', 'att-quick-rem-top');
+    const quickRemTargetLabel = el('span', '', '1-Tap Coaching Remarks — tap a student\'s Remark box, then tap a phrase:');
+    quickRemTop.append(quickRemTargetLabel);
+    const quickRemChips = el('div', 'att-quick-rem-chips');
+    quickRemList.forEach(phrase => {
+      const chip = el('button', 'att-qrem-chip', '+ ' + phrase);
+      chip.type = 'button';
+      chip.addEventListener('mousedown', ev => ev.preventDefault());
+      chip.addEventListener('click', () => {
+        if (!activeRemTarget) {
+          const firstRem = box.querySelector('.tmk-rem');
+          if (firstRem) activeRemTarget = {inp: firstRem, name: (firstRem.closest('.att-tmk-row') && firstRem.closest('.att-tmk-row').dataset.studentName) || 'Student'};
+        }
+        if (!activeRemTarget || !activeRemTarget.inp) return;
+        const inp = activeRemTarget.inp;
+        const cur = inp.value.trim();
+        let next = cur;
+        if (!cur) {
+          next = phrase;
+        } else if (cur.toLowerCase().indexOf(phrase.toLowerCase()) === -1) {
+          const cand = cur + ' · ' + phrase;
+          next = cand.length <= 80 ? cand : phrase;
+        }
+        inp.value = next.slice(0, 80);
+        inp.dispatchEvent(new Event('input', {bubbles: true}));
+        inp.focus();
+      });
+      quickRemChips.append(chip);
+    });
+    quickRemBar.append(quickRemTop, quickRemChips);
+    box.append(quickRemBar);
+
     const head = el('div', 'att-tmk-head');
     head.append(
       el('span', '', '#'),
@@ -4971,8 +5029,14 @@
       const rmInp = document.createElement('input');
       rmInp.type = 'text';
       rmInp.className = 'att-tmk-rem tmk-rem';
+      rmInp.maxLength = 80;
       rmInp.placeholder = 'Remark (optional)';
       rmInp.value = initRem;
+      rmInp.addEventListener('focus', () => {
+        activeRemTarget = {inp: rmInp, name: stu.name};
+        quickRemBar.hidden = false;
+        quickRemTargetLabel.textContent = '1-Tap Coaching Remark for ' + stu.name + ':';
+      });
       rmInp.addEventListener('input', () => {
         st.dirty = true;
         row.classList.toggle('has-remark', Boolean(rmInp.value.trim()));
@@ -5336,6 +5400,8 @@
         st.showRemarks = !st.showRemarks;
         dom.entryList.classList.toggle('att-marks-show-remarks', st.showRemarks);
         dom.toggleRemarksBtn.textContent = st.showRemarks ? 'Hide Remarks' : '+ Add Remarks';
+        const qBar = dom.entryList.querySelector('.att-quick-rem-bar');
+        if (qBar) qBar.hidden = !st.showRemarks;
       });
     }
 
@@ -6366,6 +6432,1206 @@
     });
   }
 
+  // =========================================================================
+  // MY ASCEND — STUDENT IMPROVEMENT, MARKS EVOLUTION & LEARNING BRIDGE ENGINE
+  // Pure read-only frontend layer over existing portalData (zero Code.gs changes)
+  // =========================================================================
+  function computeStudentInitials(rawName) {
+    const cleaned = String(rawName || '')
+      .replace(/^\s*\d+[\.\)\-\s]+/, '')
+      .replace(/\b(mr|ms|mrs|dr|miss)\.?\s+/gi, '')
+      .trim();
+    if (!cleaned) return '';
+    const parts = cleaned.split(/\s+/).filter(Boolean);
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  }
+
+  function setStudentMonogram(studentName) {
+    const badge = $('attParentMonogram');
+    if (!badge) return;
+    const initials = computeStudentInitials(studentName);
+    if (!initials) {
+      badge.hidden = true;
+      badge.textContent = '';
+      return;
+    }
+    badge.textContent = initials;
+    badge.hidden = false;
+  }
+
+  function loadStuLocalProgress(stuId) {
+    if (!stuId) return {revised: {}, targets: {}};
+    try {
+      const raw = localStorage.getItem(STORAGE_MY_ASCEND_PROGRESS);
+      const parsed = raw ? JSON.parse(raw) : null;
+      const entry = parsed && parsed.byStudent && parsed.byStudent[stuId];
+      if (entry && typeof entry === 'object') {
+        return {
+          revised: (entry.revised && typeof entry.revised === 'object') ? entry.revised : {},
+          targets: (entry.targets && typeof entry.targets === 'object') ? entry.targets : {}
+        };
+      }
+    } catch (e) {}
+    return {revised: {}, targets: {}};
+  }
+
+  function updateStuLocalProgress(stuId, mutator) {
+    if (!stuId) return;
+    try {
+      const raw = localStorage.getItem(STORAGE_MY_ASCEND_PROGRESS);
+      const root = (raw ? JSON.parse(raw) : null) || {};
+      if (!root.byStudent || typeof root.byStudent !== 'object') root.byStudent = {};
+      const cur = loadStuLocalProgress(stuId);
+      mutator(cur);
+      root.byStudent[stuId] = cur;
+      localStorage.setItem(STORAGE_MY_ASCEND_PROGRESS, JSON.stringify(root));
+    } catch (e) {}
+  }
+
+  function extractLessonTopicText(rec) {
+    if (!rec) return '';
+    if (rec.topic && String(rec.topic).trim()) return String(rec.topic).trim();
+    const parsed = parseRecordTeacherAndTopic(rec.note || '');
+    if (parsed && parsed.topic) return String(parsed.topic).trim();
+    const raw = String(rec.note || '').trim();
+    if (!raw) return '';
+    const allTeachers = getTeachers();
+    const low = raw.toLowerCase();
+    const isOnlyTeacher = allTeachers.some(t => low === String(t.name || '').toLowerCase() || low === formatTeacherLabel(t).toLowerCase());
+    return isOnlyTeacher ? '' : raw;
+  }
+
+  function resolveMissedLessonResource(cObj, stu, dailyOnly, rec) {
+    const cat = window.ASCEND_LEARNING_CATALOG;
+    if (!cat || !rec) return null;
+    const boardKey = cat.detectBoardClassKey(cObj, stu);
+    if (!boardKey || !cat.CATALOG[boardKey]) return null;
+    const grp = cat.CATALOG[boardKey];
+    const subjKey = dailyOnly ? '' : cat.normalizeSubjectKey(rec.subject || '');
+    const topicText = extractLessonTopicText(rec);
+    const matched = topicText ? cat.matchChapterByText(boardKey, subjKey, topicText) : null;
+    const revKey = 'abs:' + String(rec.date || '') + ':' + String(rec.subject || 'daily');
+
+    if (matched && matched.chapter) {
+      return {
+        revKey: revKey,
+        topicLabel: matched.chapter.title,
+        rawTopic: topicText,
+        subjectTitle: matched.subjectTitle,
+        url: matched.chapter.notesUrl || matched.chapter.pdfUrl,
+        summaryUrl: matched.chapter.summaryUrl || '',
+        practiceUrl: matched.chapter.practiceUrl || '',
+        quizUrl: matched.chapter.quizUrl || '',
+        chapter: matched.chapter
+      };
+    }
+
+    const sEntry = subjKey && grp.subjects ? grp.subjects[subjKey] : null;
+    const primaryHub = sEntry && Array.isArray(sEntry.hubLinks) && sEntry.hubLinks.length ? sEntry.hubLinks[0] : null;
+    if (primaryHub) {
+      return {
+        revKey: revKey,
+        topicLabel: topicText || (sEntry.title + ' Notes'),
+        rawTopic: topicText,
+        subjectTitle: sEntry.title,
+        url: primaryHub.url,
+        summaryUrl: '',
+        practiceUrl: sEntry.hubLinks[1] ? sEntry.hubLinks[1].url : '',
+        quizUrl: '',
+        chapter: null
+      };
+    }
+    return topicText ? {
+      revKey: revKey,
+      topicLabel: topicText,
+      rawTopic: topicText,
+      subjectTitle: rec.subject || 'Lesson',
+      url: '',
+      summaryUrl: '',
+      practiceUrl: '',
+      quizUrl: '',
+      chapter: null
+    } : null;
+  }
+
+  function prefillStudentAcademicHelp(cObj, stu, draftMessage) {
+    if (!stu) return;
+    pFbSender = 'Student';
+    pFbCategory = 'Academic Help';
+    setStudentFbDraft(stu.id, draftMessage);
+    renderStudentCompleteProfile(cObj, stu);
+    requestAnimationFrame(() => {
+      const inp = $('attStudentFeedbackInput');
+      if (inp) {
+        inp.scrollIntoView({behavior: 'smooth', block: 'center'});
+        inp.focus();
+        inp.setSelectionRange(inp.value.length, inp.value.length);
+      }
+    });
+  }
+
+  function computeStudentMarksAnalytics(cObj, stu, dailyOnly, stuSubjects, stuMarks) {
+    const allTeachers = getTeachers();
+    const numericAsc = [];
+    (stuMarks || []).forEach((m, idx) => {
+      const p = parseNumericScore(m.score, m.maxMarks);
+      if (!p || p.absent || p.textOnly) return;
+      let subjLabel = m.subject || 'General';
+      if (dailyOnly) {
+        const tObj = m.teacherId ? allTeachers.find(t => t.id === m.teacherId) : null;
+        subjLabel = (m.subject && !isDailyOnlySubjectName(m.subject))
+          ? m.subject
+          : (tObj ? normalizeHonorific(tObj.name) : '1-to-1 Tuition');
+      }
+      numericAsc.push({
+        id: (m.date || '') + '|' + (m.testName || '') + '|' + idx,
+        testName: m.testName || 'Test',
+        subject: subjLabel,
+        date: m.date || '',
+        score: p.score,
+        max: p.max,
+        rawScore: p.rawScore,
+        rawMax: p.rawMax,
+        pct: p.pct,
+        exactPct: (p.score / p.max) * 100,
+        remarks: String(m.remarks || '').trim()
+      });
+    });
+
+    numericAsc.sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+
+    const bySubject = new Map();
+    if (!dailyOnly && Array.isArray(stuSubjects)) {
+      stuSubjects.forEach(sub => {
+        if (!bySubject.has(sub)) bySubject.set(sub, []);
+      });
+    }
+    numericAsc.forEach(item => {
+      if (!bySubject.has(item.subject)) bySubject.set(item.subject, []);
+      bySubject.get(item.subject).push(item);
+    });
+
+    function summarizeList(list, label) {
+      if (!list.length) {
+        return {
+          subject: label,
+          count: 0,
+          obt: 0,
+          max: 0,
+          avgPct: null,
+          latest: null,
+          prev: null,
+          best: null,
+          deltaPts: null,
+          trendLabel: 'No tests graded yet',
+          trendCls: '',
+          tests: []
+        };
+      }
+      let obt = 0, max = 0;
+      let best = list[0];
+      list.forEach(it => {
+        obt += it.score;
+        max += it.max;
+        if (it.exactPct >= best.exactPct) best = it;
+      });
+      const avgPct = max > 0 ? Math.round((obt / max) * 100) : null;
+      const latest = list[list.length - 1];
+      const prev = list.length >= 2 ? list[list.length - 2] : null;
+      const deltaPts = prev ? Math.round(latest.exactPct - prev.exactPct) : null;
+
+      let trendLabel = list.length === 1 ? '1 test graded' : 'Steady';
+      let trendCls = '';
+      if (deltaPts !== null && deltaPts >= 4) {
+        trendLabel = '\u2191 +' + deltaPts + ' pts \u00b7 Improving';
+        trendCls = 'is-up';
+      } else if (deltaPts !== null && deltaPts <= -8) {
+        trendLabel = 'Needs practice';
+        trendCls = 'is-focus';
+      } else if (avgPct !== null && avgPct >= 75) {
+        trendLabel = list.length === 1 ? 'Strong start' : 'Steady progress';
+        trendCls = 'is-up';
+      } else if (avgPct !== null && avgPct < 55) {
+        trendLabel = 'Building consistency';
+        trendCls = 'is-focus';
+      }
+
+      return {
+        subject: label,
+        count: list.length,
+        obt: obt,
+        max: max,
+        avgPct: avgPct,
+        latest: latest,
+        prev: prev,
+        best: best,
+        deltaPts: deltaPts,
+        trendLabel: trendLabel,
+        trendCls: trendCls,
+        tests: list
+      };
+    }
+
+    const subjectSummaries = [];
+    bySubject.forEach((list, subName) => {
+      subjectSummaries.push(summarizeList(list, subName));
+    });
+
+    return {
+      all: summarizeList(numericAsc, 'All Tests'),
+      subjects: subjectSummaries,
+      gradedSubjects: subjectSummaries.filter(s => s.count > 0)
+    };
+  }
+
+  function renderStudentWeeklyFocusCard(container, cObj, stu, dailyOnly, stuSubjects, batchRecords, stuMarks) {
+    const cat = window.ASCEND_LEARNING_CATALOG;
+    if (!cat || !stu) return;
+
+    const isPrivateStudent = Boolean(portalData && portalData.scopedStudent);
+    const boardKey = cat.detectBoardClassKey(cObj, stu);
+    const boardCatalog = boardKey ? cat.CATALOG[boardKey] : null;
+    const stuSubList = cat.extractStudentSubjects(cObj, stu, dailyOnly);
+    const localProg = loadStuLocalProgress(stu.id);
+    const analytics = computeStudentMarksAnalytics(cObj, stu, dailyOnly, stuSubjects, stuMarks);
+
+    const recentAbsences = (batchRecords || [])
+      .filter(r => r.absentIds && r.absentIds.indexOf(stu.id) !== -1)
+      .slice()
+      .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+
+    let autoFocus = null;
+
+    // Priority 1: Recent unrevised missed lesson
+    for (let i = 0; i < recentAbsences.length; i++) {
+      const r = recentAbsences[i];
+      const res = resolveMissedLessonResource(cObj, stu, dailyOnly, r);
+      const revKey = res ? res.revKey : ('abs:' + (r.date || '') + ':' + (r.subject || 'daily'));
+      if (localProg.revised && localProg.revised[revKey] && localProg.revised[revKey].done) continue;
+      const sKey = cat.normalizeSubjectKey(r.subject || '');
+      const sEntry = (boardCatalog && sKey && boardCatalog.subjects[sKey]) ? boardCatalog.subjects[sKey] : null;
+      const topicTitle = (res && res.rawTopic) ? res.topicLabel : (r.subject && !isDailyOnlySubjectName(r.subject) ? r.subject : 'Recent Missed Class');
+      autoFocus = {
+        badge: 'Missed-Class Catch-Up',
+        title: 'Catch up on ' + topicTitle,
+        why: 'Absent on ' + humanDate(r.date) + (!dailyOnly && r.subject ? (' in ' + r.subject) : '') + '. Reviewing the key notes before your next class keeps your concepts connected.',
+        revKey: revKey,
+        subjectKey: sKey,
+        subjectLabel: (sEntry && sEntry.title) || r.subject || 'Class Lesson',
+        actions: [],
+        doubtPrompt: 'Hello Ascend teachers, I missed ' + (!dailyOnly && r.subject ? r.subject : 'class') + ' on ' + humanDate(r.date) + (res && res.rawTopic ? (' (' + res.rawTopic + ')') : '') + '. Could you guide me on the key concepts or practice questions to cover?'
+      };
+      if (res && res.url) autoFocus.actions.push({label: res.chapter ? ('Read ' + res.chapter.num + ' Notes') : 'Open Study Notes', url: res.url, primary: true});
+      if (res && res.summaryUrl) autoFocus.actions.push({label: 'Quick Revision', url: res.summaryUrl});
+      if (res && res.practiceUrl) autoFocus.actions.push({label: 'Practise Questions', url: res.practiceUrl});
+      if (res && res.quizUrl && autoFocus.actions.length < 3) autoFocus.actions.push({label: 'Take Quiz', url: res.quizUrl});
+      break;
+    }
+
+    // Priority 2: Recent actionable teacher remark on a graded test
+    if (!autoFocus && stuMarks && stuMarks.length) {
+      const withRem = stuMarks.find(m => String(m.remarks || '').trim().length >= 4);
+      if (withRem) {
+        const sKey = cat.normalizeSubjectKey(withRem.subject || '');
+        const sEntry = (boardCatalog && sKey && boardCatalog.subjects[sKey]) ? boardCatalog.subjects[sKey] : null;
+        const matched = cat.matchChapterByText(boardKey, sKey, (withRem.testName || '') + ' ' + (withRem.remarks || ''));
+        autoFocus = {
+          badge: 'Teacher Guidance',
+          title: (withRem.subject && !isDailyOnlySubjectName(withRem.subject) ? (withRem.subject + ': ') : '') + '“' + String(withRem.remarks).trim() + '”',
+          why: 'From ' + (withRem.testName || 'your recent test') + (withRem.date ? (' (' + humanDate(withRem.date) + ')') : '') + '. Acting on this feedback before the next test yields quick score gains.',
+          revKey: 'rem:' + (withRem.date || '') + ':' + (withRem.testName || ''),
+          subjectKey: sKey,
+          subjectLabel: (sEntry && sEntry.title) || withRem.subject || 'Test Review',
+          actions: [],
+          doubtPrompt: 'Hello Ascend teachers, regarding ' + (withRem.testName || 'my recent test') + (withRem.subject ? (' in ' + withRem.subject) : '') + ', could you recommend 2-3 practice questions to improve on: "' + String(withRem.remarks).trim() + '"?'
+        };
+        if (matched && matched.chapter) {
+          autoFocus.actions.push({label: 'Read ' + matched.chapter.num + ' Notes', url: matched.chapter.notesUrl || matched.chapter.pdfUrl, primary: true});
+          if (matched.chapter.practiceUrl) autoFocus.actions.push({label: 'Practise Questions', url: matched.chapter.practiceUrl});
+        } else if (sEntry && sEntry.hubLinks && sEntry.hubLinks.length) {
+          sEntry.hubLinks.slice(0, 2).forEach((hl, i) => autoFocus.actions.push({label: hl.label, url: hl.url, primary: i === 0}));
+        }
+      }
+    }
+
+    // Priority 3 & 4: Dipping subject trend or lowest-average graded subject
+    if (!autoFocus && analytics.gradedSubjects.length) {
+      const dipping = analytics.gradedSubjects.find(s => s.deltaPts !== null && s.deltaPts <= -8);
+      const lowest = analytics.gradedSubjects.slice().sort((a, b) => (a.avgPct || 0) - (b.avgPct || 0))[0];
+      const pick = dipping || lowest;
+      if (pick) {
+        const sKey = cat.normalizeSubjectKey(pick.subject);
+        const sEntry = (boardCatalog && sKey && boardCatalog.subjects[sKey]) ? boardCatalog.subjects[sKey] : null;
+        const matched = pick.latest ? cat.matchChapterByText(boardKey, sKey, pick.latest.testName) : null;
+        const isHigh = (pick.avgPct || 0) >= 82 && !dipping;
+        autoFocus = {
+          badge: dipping ? 'Rebuild Momentum' : (isHigh ? 'Keep Your Edge' : 'Priority Subject'),
+          title: (isHigh ? ('Aim even higher in ' + pick.subject) : ('Strengthen ' + pick.subject + ' (' + pick.avgPct + '% average)')),
+          why: dipping
+            ? ('Your latest ' + pick.subject + ' test (' + pick.latest.testName + ') was ' + pick.latest.pct + '%. A focused 20-minute revision of the core concepts and worked examples will steady your next score.')
+            : ((sEntry && sEntry.studyTip) || ('Consistent chapter revision and timed practice in ' + pick.subject + ' will lift your overall board readiness.')),
+          revKey: 'sub:' + sKey + ':' + (pick.latest ? pick.latest.date : 'cur'),
+          subjectKey: sKey,
+          subjectLabel: pick.subject,
+          actions: [],
+          doubtPrompt: 'Hello Ascend teachers, I am revising ' + pick.subject + ' this week to improve my test scores. Which topic or question set should I prioritise first?'
+        };
+        if (matched && matched.chapter) {
+          autoFocus.actions.push({label: 'Read ' + matched.chapter.num + ' Notes', url: matched.chapter.notesUrl || matched.chapter.pdfUrl, primary: true});
+          if (matched.chapter.practiceUrl) autoFocus.actions.push({label: 'Practise Questions', url: matched.chapter.practiceUrl});
+        }
+        if (sEntry && sEntry.hubLinks) {
+          sEntry.hubLinks.forEach(hl => {
+            if (autoFocus.actions.length < 3 && !autoFocus.actions.some(a => a.url === hl.url)) {
+              autoFocus.actions.push({label: hl.label, url: hl.url, primary: autoFocus.actions.length === 0});
+            }
+          });
+        }
+      }
+    }
+
+    function buildSubjectFocus(subItem) {
+      const sEntry = (boardCatalog && boardCatalog.subjects && boardCatalog.subjects[subItem.key])
+        ? boardCatalog.subjects[subItem.key]
+        : null;
+      const actions = [];
+      if (sEntry && Array.isArray(sEntry.hubLinks)) {
+        sEntry.hubLinks.slice(0, 3).forEach((hl, i) => {
+          actions.push({label: hl.label, url: hl.url, primary: i === 0});
+        });
+      }
+      return {
+        badge: (boardCatalog ? boardCatalog.label : 'Study Focus'),
+        title: subItem.label + ': Revision & Practice',
+        why: 'Use the matched notes, syllabus guides, or ask your faculty a question below to stay ahead in ' + subItem.label + '.',
+        revKey: '',
+        subjectKey: subItem.key,
+        subjectLabel: subItem.label,
+        actions: actions,
+        doubtPrompt: 'Hello Ascend teachers, I would like guidance or extra practice questions in ' + subItem.label + '.'
+      };
+    }
+
+    // Priority 5: Latest attended class lesson with a recorded topic (avoids repeating generic Exam Strategy!)
+    if (!autoFocus && batchRecords && batchRecords.length) {
+      const sortedAttended = batchRecords
+        .filter(r => !r.absentIds || r.absentIds.indexOf(stu.id) === -1)
+        .slice()
+        .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      for (let i = 0; i < sortedAttended.length; i++) {
+        const r = sortedAttended[i];
+        const topicTxt = extractLessonTopicText(r);
+        if (!topicTxt) continue;
+        const res = resolveMissedLessonResource(cObj, stu, dailyOnly, r);
+        const revKey = 'cls:' + (r.date || '') + ':' + (r.subject || 'daily');
+        if (localProg.revised && localProg.revised[revKey] && localProg.revised[revKey].done) continue;
+        const sKey = cat.normalizeSubjectKey(r.subject || '');
+        const sEntry = (boardCatalog && sKey && boardCatalog.subjects[sKey]) ? boardCatalog.subjects[sKey] : null;
+        autoFocus = {
+          badge: 'Recent Lesson Revision',
+          title: 'Revise ' + (res && res.chapter ? res.chapter.title : topicTxt),
+          why: 'Covered in class on ' + humanDate(r.date) + (!dailyOnly && r.subject ? (' (' + r.subject + ')') : '') + '. Doing a quick same-week review and solving 2–3 questions locks in strong exam recall.',
+          revKey: revKey,
+          subjectKey: sKey,
+          subjectLabel: (sEntry && sEntry.title) || r.subject || 'Recent Lesson',
+          actions: [],
+          doubtPrompt: 'Hello Ascend teachers, I was revising our ' + humanDate(r.date) + ' lesson on "' + topicTxt + '" and have a question:'
+        };
+        if (res && res.url) autoFocus.actions.push({label: res.chapter ? ('Read ' + res.chapter.num + ' Notes') : 'Open Study Notes', url: res.url, primary: true});
+        if (res && res.summaryUrl) autoFocus.actions.push({label: 'Quick Revision', url: res.summaryUrl});
+        if (res && res.practiceUrl) autoFocus.actions.push({label: 'Practise Questions', url: res.practiceUrl});
+        if (res && res.quizUrl && autoFocus.actions.length < 3) autoFocus.actions.push({label: 'Take Quiz', url: res.quizUrl});
+        break;
+      }
+    }
+
+    if (!autoFocus && stuSubList.length) {
+      autoFocus = buildSubjectFocus(stuSubList[0]);
+    }
+    if (!autoFocus) return;
+
+    const selectedMode = pFocusSubByStu[stu.id] || '__AUTO__';
+    let activeFocus = autoFocus;
+    if (selectedMode !== '__AUTO__') {
+      const chosenSub = stuSubList.find(s => s.key === selectedMode);
+      if (chosenSub) activeFocus = buildSubjectFocus(chosenSub);
+    }
+
+    const card = el('div', 'att-card att-focus-card no-print');
+    const head = el('div', 'att-focus-head');
+    const left = el('div', '');
+    const kicker = el('div', 'att-focus-kicker');
+    kicker.append(
+      document.createTextNode('This Week\'s Focus'),
+      el('span', 'att-focus-badge', activeFocus.badge)
+    );
+    left.append(
+      kicker,
+      el('h2', 'att-focus-title', activeFocus.title),
+      el('p', 'att-focus-why', activeFocus.why)
+    );
+    head.append(left);
+
+    if (stuSubList.length > 1) {
+      const switcher = el('div', 'att-pill-row');
+      const autoBtn = el('button', 'att-filter-chip' + (selectedMode === '__AUTO__' ? ' is-active' : ''), 'Recommended');
+      autoBtn.type = 'button';
+      autoBtn.addEventListener('click', () => {
+        pFocusSubByStu[stu.id] = '__AUTO__';
+        renderStudentCompleteProfile(cObj, stu);
+      });
+      switcher.append(autoBtn);
+
+      stuSubList.forEach(sItem => {
+        const b = el('button', 'att-filter-chip' + (selectedMode === sItem.key ? ' is-active' : ''), sItem.label);
+        b.type = 'button';
+        b.addEventListener('click', () => {
+          pFocusSubByStu[stu.id] = sItem.key;
+          renderStudentCompleteProfile(cObj, stu);
+        });
+        switcher.append(b);
+      });
+      head.append(switcher);
+    }
+    card.append(head);
+
+    if (activeFocus.actions.length || isPrivateStudent) {
+      const actRow = el('div', 'att-focus-actions');
+      activeFocus.actions.slice(0, 3).forEach(act => {
+        const a = document.createElement('a');
+        a.className = 'att-focus-btn' + (act.primary ? ' is-primary' : '');
+        a.href = act.url;
+        a.target = '_blank';
+        a.rel = 'noopener';
+        a.textContent = act.label;
+        actRow.append(a);
+      });
+      if (isPrivateStudent) {
+        const askBtn = el('button', 'att-focus-btn' + (activeFocus.actions.length ? ' is-ghost' : ' is-primary'), 'Ask a Doubt \u2192');
+        askBtn.type = 'button';
+        askBtn.addEventListener('click', () => {
+          prefillStudentAcademicHelp(cObj, stu, activeFocus.doubtPrompt);
+        });
+        actRow.append(askBtn);
+      }
+      card.append(actRow);
+    }
+
+    if (isPrivateStudent && activeFocus.revKey) {
+      const revState = (localProg.revised && localProg.revised[activeFocus.revKey]) || {done: false, d2: false, d7: false};
+      const revBox = el('div', 'att-rev-box');
+      const revTop = el('div', 'att-rev-top');
+      const mainLbl = el('label', 'att-rev-check');
+      const mainCb = document.createElement('input');
+      mainCb.type = 'checkbox';
+      mainCb.checked = Boolean(revState.done);
+      mainCb.addEventListener('change', () => {
+        updateStuLocalProgress(stu.id, cur => {
+          const prev = cur.revised[activeFocus.revKey] || {};
+          cur.revised[activeFocus.revKey] = {
+            done: mainCb.checked,
+            d2: mainCb.checked ? Boolean(prev.d2) : false,
+            d7: mainCb.checked ? Boolean(prev.d7) : false,
+            updatedIso: currentTodayIso()
+          };
+        });
+        renderStudentCompleteProfile(cObj, stu);
+      });
+      mainLbl.append(mainCb, el('span', '', revState.done ? 'Marked as revised' : 'Mark this topic as revised'));
+      revTop.append(mainLbl, el('span', 'att-rev-saved-tag', 'Saved on this device'));
+      revBox.append(revTop);
+
+      if (revState.done) {
+        const spaced = el('div', 'att-rev-spaced');
+        [
+          {field: 'd2', text: '2-Day Recall: Write key formulas/points without notes'},
+          {field: 'd7', text: '7-Day Check: Re-solve 2 practice questions cleanly'}
+        ].forEach(step => {
+          const lb = document.createElement('label');
+          const cb = document.createElement('input');
+          cb.type = 'checkbox';
+          cb.checked = Boolean(revState[step.field]);
+          cb.addEventListener('change', () => {
+            updateStuLocalProgress(stu.id, cur => {
+              if (!cur.revised[activeFocus.revKey]) cur.revised[activeFocus.revKey] = {done: true};
+              cur.revised[activeFocus.revKey][step.field] = cb.checked;
+            });
+          });
+          lb.append(cb, document.createTextNode(step.text));
+          spaced.append(lb);
+        });
+        revBox.append(spaced);
+      }
+      card.append(revBox);
+    }
+
+    container.append(card);
+  }
+
+  function renderStudentMarksAnalyticsBlock(mkCard, cObj, stu, dailyOnly, stuSubjects, stuMarks) {
+    const analytics = computeStudentMarksAnalytics(cObj, stu, dailyOnly, stuSubjects, stuMarks);
+    const wrap = el('div', 'att-marks-analytics no-print');
+
+    const gradedSubs = analytics.gradedSubjects;
+    if (!gradedSubs.length) return;
+
+    let activeChartSub = pChartSubByStu[stu.id] || '';
+    const validChoices = gradedSubs.map(s => s.subject);
+    if (gradedSubs.length > 1) validChoices.push('__ALL__');
+    if (validChoices.indexOf(activeChartSub) === -1) {
+      const focusGraded = gradedSubs.slice().sort((a, b) => (a.avgPct || 0) - (b.avgPct || 0))[0];
+      activeChartSub = (focusGraded || gradedSubs[0]).subject;
+      pChartSubByStu[stu.id] = activeChartSub;
+    }
+
+    // Show Subject Progress Bars ONLY for graded subjects (no tall stack of empty grey ungraded rows!)
+    if (gradedSubs.length >= 1 && (!dailyOnly || gradedSubs.length > 1)) {
+      const progList = el('div', 'att-mprog-list');
+      gradedSubs.forEach(sStat => {
+        const isSel = activeChartSub === sStat.subject;
+        const row = el('div', 'att-mprog-row' + (isSel ? ' is-active' : ''));
+        const nm = el('div', 'att-mprog-name');
+        nm.append(
+          el('b', '', sStat.subject),
+          el('small', '', sStat.count + (sStat.count === 1 ? ' test' : ' tests') + ' \u00b7 ' + sStat.obt + '/' + sStat.max + ' marks')
+        );
+
+        const track = el('div', 'att-prog-track');
+        const fill = el('div', 'att-prog-fill' + (sStat.avgPct !== null && sStat.avgPct < 55 ? ' low' : (sStat.avgPct !== null && sStat.avgPct < 75 ? ' mid' : '')));
+        fill.style.width = (sStat.avgPct !== null ? sStat.avgPct : 0) + '%';
+        track.append(fill);
+
+        const meta = el('div', 'att-mprog-meta');
+        meta.append(el('span', 'att-trend-pill ' + sStat.trendCls, sStat.trendLabel));
+        const pctCls = sStat.avgPct >= 80 ? 'pct-pill good' : (sStat.avgPct < 50 ? 'pct-pill low' : 'pct-pill');
+        meta.append(el('span', pctCls, sStat.avgPct + '%'));
+
+        row.append(nm, track, meta);
+        row.addEventListener('click', () => {
+          pChartSubByStu[stu.id] = sStat.subject;
+          pChartPointByStu[stu.id] = -1;
+          renderStudentCompleteProfile(cObj, stu);
+        });
+        progList.append(row);
+      });
+      const ungradedNames = analytics.subjects.filter(s => !s.count).map(s => s.subject);
+      if (!dailyOnly && ungradedNames.length > 0) {
+        const pendingNote = el('p', 'att-help-line', 'Tests yet to be posted: ' + ungradedNames.join(', '));
+        pendingNote.style.fontSize = '13px';
+        pendingNote.style.color = '#6b7280';
+        pendingNote.style.marginTop = '2px';
+        progList.append(pendingNote);
+      }
+      wrap.append(progList);
+    }
+
+    const chosenSummary = activeChartSub === '__ALL__'
+      ? analytics.all
+      : (gradedSubs.find(s => s.subject === activeChartSub) || gradedSubs[0]);
+
+    if (chosenSummary && chosenSummary.count > 0) {
+      const chartBox = el('div', 'att-chart-box');
+      const chartTop = el('div', 'att-chart-top');
+      chartTop.append(el('span', 'att-chart-title', 'Marks Progress \u00b7 ' + (activeChartSub === '__ALL__' ? 'All Subjects' : chosenSummary.subject)));
+
+      if (gradedSubs.length > 1) {
+        const pills = el('div', 'att-pill-row');
+        gradedSubs.forEach(gs => {
+          const b = el('button', 'att-filter-chip' + (activeChartSub === gs.subject ? ' is-active' : ''), gs.subject);
+          b.type = 'button';
+          b.addEventListener('click', () => {
+            pChartSubByStu[stu.id] = gs.subject;
+            pChartPointByStu[stu.id] = -1;
+            renderStudentCompleteProfile(cObj, stu);
+          });
+          pills.append(b);
+        });
+        const allB = el('button', 'att-filter-chip' + (activeChartSub === '__ALL__' ? ' is-active' : ''), 'All Tests');
+        allB.type = 'button';
+        allB.addEventListener('click', () => {
+          pChartSubByStu[stu.id] = '__ALL__';
+          pChartPointByStu[stu.id] = -1;
+          renderStudentCompleteProfile(cObj, stu);
+        });
+        pills.append(allB);
+        chartTop.append(pills);
+      }
+      chartBox.append(chartTop);
+
+      if (chosenSummary.count === 1) {
+        const onlyTest = chosenSummary.latest;
+        const singleDet = el('div', 'att-chart-detail');
+        singleDet.style.marginTop = '0';
+        const leftInfo = el('span', '');
+        leftInfo.append(
+          el('b', '', 'First Test Recorded: ' + onlyTest.testName),
+          document.createTextNode((activeChartSub === '__ALL__' ? (' \u00b7 ' + onlyTest.subject) : '') + (onlyTest.date ? (' \u00b7 ' + humanDate(onlyTest.date)) : ''))
+        );
+        singleDet.append(leftInfo, makeMarksBadge(onlyTest.rawScore, onlyTest.rawMax));
+        chartBox.append(singleDet);
+
+        if (onlyTest.remarks) {
+          const remBar = el('div', 'att-chart-remark');
+          remBar.append(el('b', '', 'Teacher Note: '), document.createTextNode(onlyTest.remarks));
+          chartBox.append(remBar);
+        }
+
+        const hintLine = el('p', 'att-help-line', 'Your visual score trendline will appear here automatically once a second test is graded.');
+        hintLine.style.marginTop = '8px';
+        hintLine.style.fontSize = '13.5px';
+        chartBox.append(hintLine);
+      } else {
+        const kpiGrid = el('div', 'att-kpi-mini-grid');
+        const k1 = el('div', 'att-kpi-mini');
+        k1.append(
+          el('span', '', 'Latest Score'),
+          el('strong', '', chosenSummary.latest.pct + '%'),
+          el('small', '', chosenSummary.latest.rawScore + '/' + chosenSummary.latest.rawMax + ' \u00b7 ' + chosenSummary.latest.testName)
+        );
+        const k2 = el('div', 'att-kpi-mini');
+        k2.append(
+          el('span', '', 'Best Score'),
+          el('strong', '', chosenSummary.best.pct + '%'),
+          el('small', '', chosenSummary.best.rawScore + '/' + chosenSummary.best.rawMax + ' \u00b7 ' + chosenSummary.best.testName)
+        );
+        const k3 = el('div', 'att-kpi-mini');
+        k3.append(
+          el('span', '', 'Weighted Average'),
+          el('strong', '', chosenSummary.avgPct + '%'),
+          el('small', '', chosenSummary.obt + '/' + chosenSummary.max + ' across ' + chosenSummary.count + ' tests')
+        );
+        kpiGrid.append(k1, k2, k3);
+        chartBox.append(kpiGrid);
+
+        const recentTests = chosenSummary.tests.slice(-6);
+        let selIdx = Number.isInteger(pChartPointByStu[stu.id]) ? pChartPointByStu[stu.id] : (recentTests.length - 1);
+        if (selIdx < 0 || selIdx >= recentTests.length) selIdx = recentTests.length - 1;
+
+        const svgNS = 'http://www.w3.org/2000/svg';
+        const W = 520, H = 144;
+        const padL = 38, padR = 22, padT = 22, padB = 28;
+        const plotW = W - padL - padR;
+        const plotH = H - padT - padB;
+
+        const svg = document.createElementNS(svgNS, 'svg');
+        svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+        svg.setAttribute('class', 'att-svg-chart');
+        svg.setAttribute('role', 'img');
+        svg.setAttribute('aria-label', 'Marks evolution chart for ' + chosenSummary.subject + ': ' + recentTests.map(t => t.testName + ' ' + t.pct + '%').join(', '));
+
+        [0, 25, 50, 75, 100].forEach(val => {
+          const y = padT + plotH - (val / 100) * plotH;
+          const line = document.createElementNS(svgNS, 'line');
+          line.setAttribute('x1', String(padL));
+          line.setAttribute('x2', String(W - padR));
+          line.setAttribute('y1', y.toFixed(1));
+          line.setAttribute('y2', y.toFixed(1));
+          line.setAttribute('stroke', val === 0 ? '#cbd5e1' : '#e5e7eb');
+          line.setAttribute('stroke-width', '1');
+          if (val > 0 && val < 100) line.setAttribute('stroke-dasharray', '3,3');
+          svg.appendChild(line);
+
+          if (val === 0 || val === 50 || val === 100) {
+            const lbl = document.createElementNS(svgNS, 'text');
+            lbl.setAttribute('x', String(padL - 7));
+            lbl.setAttribute('y', (y + 3.5).toFixed(1));
+            lbl.setAttribute('text-anchor', 'end');
+            lbl.setAttribute('fill', '#6b7280');
+            lbl.setAttribute('font-size', '10.5');
+            lbl.setAttribute('font-weight', '600');
+            lbl.textContent = val + '%';
+            svg.appendChild(lbl);
+          }
+        });
+
+        const insetX = 18;
+        const innerW = Math.max(40, plotW - insetX * 2);
+        const coords = recentTests.map((t, i) => {
+          const x = recentTests.length === 1
+            ? (padL + plotW / 2)
+            : (padL + insetX + (i / (recentTests.length - 1)) * innerW);
+          const clamped = Math.max(0, Math.min(100, t.exactPct));
+          const y = padT + plotH - (clamped / 100) * plotH;
+          return {x, y, t, i};
+        });
+
+        if (coords.length >= 2) {
+          const area = document.createElementNS(svgNS, 'polygon');
+          const areaPts = [coords[0].x.toFixed(1) + ',' + (padT + plotH).toFixed(1)]
+            .concat(coords.map(c => c.x.toFixed(1) + ',' + c.y.toFixed(1)))
+            .concat([coords[coords.length - 1].x.toFixed(1) + ',' + (padT + plotH).toFixed(1)]);
+          area.setAttribute('points', areaPts.join(' '));
+          area.setAttribute('fill', 'rgba(239,28,36,0.06)');
+          svg.appendChild(area);
+
+          const poly = document.createElementNS(svgNS, 'polyline');
+          poly.setAttribute('points', coords.map(c => c.x.toFixed(1) + ',' + c.y.toFixed(1)).join(' '));
+          poly.setAttribute('fill', 'none');
+          poly.setAttribute('stroke', '#ef1c24');
+          poly.setAttribute('stroke-width', '2.4');
+          poly.setAttribute('stroke-linecap', 'round');
+          poly.setAttribute('stroke-linejoin', 'round');
+          svg.appendChild(poly);
+        }
+
+        coords.forEach(c => {
+          const isSel = c.i === selIdx;
+          const g = document.createElementNS(svgNS, 'g');
+          g.style.cursor = 'pointer';
+
+          if (isSel) {
+            const halo = document.createElementNS(svgNS, 'circle');
+            halo.setAttribute('cx', c.x.toFixed(1));
+            halo.setAttribute('cy', c.y.toFixed(1));
+            halo.setAttribute('r', '9');
+            halo.setAttribute('fill', 'rgba(239,28,36,0.16)');
+            g.appendChild(halo);
+          }
+
+          const dot = document.createElementNS(svgNS, 'circle');
+          dot.setAttribute('cx', c.x.toFixed(1));
+          dot.setAttribute('cy', c.y.toFixed(1));
+          dot.setAttribute('r', isSel ? '5.2' : '4.2');
+          dot.setAttribute('fill', isSel ? '#ef1c24' : '#fff');
+          dot.setAttribute('stroke', '#ef1c24');
+          dot.setAttribute('stroke-width', '2.2');
+          g.appendChild(dot);
+
+          const valTxt = document.createElementNS(svgNS, 'text');
+          valTxt.setAttribute('x', c.x.toFixed(1));
+          valTxt.setAttribute('y', Math.max(12, c.y - 9).toFixed(1));
+          valTxt.setAttribute('text-anchor', 'middle');
+          valTxt.setAttribute('fill', isSel ? '#111827' : '#4b5563');
+          valTxt.setAttribute('font-size', '10.5');
+          valTxt.setAttribute('font-weight', isSel ? '800' : '600');
+          valTxt.textContent = c.t.pct + '%';
+          g.appendChild(valTxt);
+
+          const xLbl = document.createElementNS(svgNS, 'text');
+          xLbl.setAttribute('x', c.x.toFixed(1));
+          xLbl.setAttribute('y', String(H - 7));
+          xLbl.setAttribute('text-anchor', 'middle');
+          xLbl.setAttribute('fill', isSel ? '#111827' : '#6b7280');
+          xLbl.setAttribute('font-size', '10');
+          xLbl.setAttribute('font-weight', isSel ? '700' : '500');
+          const shortLbl = c.t.date ? shortDateParts(c.t.date).dayMonth : ('T' + (c.i + 1));
+          xLbl.textContent = shortLbl;
+          g.appendChild(xLbl);
+
+          const hit = document.createElementNS(svgNS, 'circle');
+          hit.setAttribute('cx', c.x.toFixed(1));
+          hit.setAttribute('cy', c.y.toFixed(1));
+          hit.setAttribute('r', '20');
+          hit.setAttribute('fill', 'transparent');
+          g.appendChild(hit);
+
+          g.addEventListener('click', () => {
+            pChartPointByStu[stu.id] = c.i;
+            renderStudentCompleteProfile(cObj, stu);
+          });
+          svg.appendChild(g);
+        });
+
+        const svgWrap = el('div', 'att-svg-wrap');
+        svgWrap.append(svg);
+        chartBox.append(svgWrap);
+
+        const selTest = recentTests[selIdx];
+        if (selTest) {
+          const detBar = el('div', 'att-chart-detail');
+          const leftInfo = el('span', '');
+          leftInfo.append(
+            el('b', '', selTest.testName),
+            document.createTextNode((activeChartSub === '__ALL__' ? (' \u00b7 ' + selTest.subject) : '') + (selTest.date ? (' \u00b7 ' + humanDate(selTest.date)) : ''))
+          );
+          const rightScore = makeMarksBadge(selTest.rawScore, selTest.rawMax);
+          detBar.append(leftInfo, rightScore);
+          chartBox.append(detBar);
+
+          if (selTest.remarks) {
+            const remBar = el('div', 'att-chart-remark');
+            remBar.append(el('b', '', 'Teacher Note: '), document.createTextNode(selTest.remarks));
+            chartBox.append(remBar);
+          }
+        }
+      }
+
+      wrap.append(chartBox);
+    }
+
+    const calcSummaryTarget = (chosenSummary && chosenSummary.subject !== 'All Tests')
+      ? chosenSummary
+      : gradedSubs[0];
+
+    if (calcSummaryTarget) {
+      const localProg = loadStuLocalProgress(stu.id);
+      const savedTargets = localProg.targets || {};
+      const det = document.createElement('details');
+      det.className = 'att-target-calc no-print';
+      const sum = document.createElement('summary');
+      sum.textContent = 'What do I need on my next test? (Target Score Calculator)';
+      det.append(sum);
+
+      const body = el('div', 'att-target-body');
+      const grid = el('div', 'att-target-grid');
+
+      const fSub = el('div', 'att-target-field');
+      fSub.append(el('label', '', 'Subject'));
+      const selSub = document.createElement('select');
+      gradedSubs.forEach(gs => {
+        selSub.append(new Option(gs.subject + ' (Current: ' + gs.avgPct + '%)', gs.subject, gs.subject === calcSummaryTarget.subject, gs.subject === calcSummaryTarget.subject));
+      });
+      fSub.append(selSub);
+
+      function getDefaultsForSub(subName) {
+        const stObj = gradedSubs.find(g => g.subject === subName) || calcSummaryTarget;
+        const saved = savedTargets[subName] || {};
+        const defaultTarget = Math.min(98, Math.max(50, Math.ceil(((stObj.avgPct || 60) + 5) / 5) * 5));
+        const defaultMax = stObj.latest ? stObj.latest.max : 20;
+        return {
+          stObj: stObj,
+          targetPct: Number.isFinite(Number(saved.targetPct)) && Number(saved.targetPct) >= 35 ? Number(saved.targetPct) : defaultTarget,
+          nextMax: Number.isFinite(Number(saved.nextMax)) && Number(saved.nextMax) > 0 ? Number(saved.nextMax) : defaultMax
+        };
+      }
+
+      const initVals = getDefaultsForSub(calcSummaryTarget.subject);
+
+      const fTgt = el('div', 'att-target-field');
+      fTgt.append(el('label', '', 'My Target Average (%)'));
+      const stepRow = el('div', 'att-stepper-row');
+      const minusBtn = el('button', 'att-step-btn', '-5%');
+      minusBtn.type = 'button';
+      const tgtInp = document.createElement('input');
+      tgtInp.type = 'number';
+      tgtInp.min = '35';
+      tgtInp.max = '100';
+      tgtInp.value = String(initVals.targetPct);
+      const plusBtn = el('button', 'att-step-btn', '+5%');
+      plusBtn.type = 'button';
+      stepRow.append(minusBtn, tgtInp, plusBtn);
+      fTgt.append(stepRow);
+
+      const fMax = el('div', 'att-target-field');
+      fMax.append(el('label', '', 'Next Test Total Marks'));
+      const maxInp = document.createElement('input');
+      maxInp.type = 'number';
+      maxInp.min = '5';
+      maxInp.max = '300';
+      maxInp.value = String(initVals.nextMax);
+      fMax.append(maxInp);
+
+      grid.append(fSub, fTgt, fMax);
+      const resBox = el('div', 'att-target-result');
+
+      function recalcTarget(persist) {
+        const subName = selSub.value;
+        const stObj = gradedSubs.find(g => g.subject === subName) || calcSummaryTarget;
+        let tPct = Math.round(Number(tgtInp.value));
+        let nMax = Math.round(Number(maxInp.value));
+        if (!Number.isFinite(tPct) || tPct < 1) {
+          resBox.className = 'att-target-result';
+          resBox.textContent = 'Enter a target percentage between 35% and 100%.';
+          return;
+        }
+        tPct = Math.min(100, Math.max(1, tPct));
+        if (!Number.isFinite(nMax) || nMax <= 0) {
+          resBox.className = 'att-target-result';
+          resBox.textContent = 'Enter the total marks of your next test (for example, 20, 40, or 80).';
+          return;
+        }
+        if (persist) {
+          updateStuLocalProgress(stu.id, cur => {
+            cur.targets[subName] = {targetPct: tPct, nextMax: nMax};
+          });
+        }
+
+        const reqRaw = (tPct / 100) * (stObj.max + nMax) - stObj.obt;
+        const req = Math.max(0, Math.ceil(reqRaw - 1e-9));
+        resBox.replaceChildren();
+
+        if (req <= 0) {
+          resBox.className = 'att-target-result is-good';
+          resBox.append(
+            document.createTextNode('You are already above '),
+            el('strong', '', tPct + '%'),
+            document.createTextNode(' in ' + subName + ' (currently ' + stObj.avgPct + '%). Try raising your target to ' + Math.min(99, (stObj.avgPct || tPct) + 3) + '% to keep challenging yourself.')
+          );
+        } else if (req <= nMax) {
+          const reqPct = Math.round((req / nMax) * 100);
+          resBox.className = 'att-target-result' + (reqPct <= 85 ? ' is-good' : '');
+          resBox.append(
+            document.createTextNode('Aim for at least '),
+            el('strong', '', req + ' / ' + nMax + ' (' + reqPct + '%)'),
+            document.createTextNode(' on your next ' + subName + ' test to reach a ' + tPct + '% overall average.')
+          );
+        } else {
+          const maxOneTestPct = ((stObj.obt + nMax) / (stObj.max + nMax) * 100).toFixed(1);
+          const reqTwo = Math.ceil(((tPct / 100) * (stObj.max + 2 * nMax) - stObj.obt) / 2 - 1e-9);
+          resBox.className = 'att-target-result';
+          if (reqTwo <= nMax) {
+            resBox.append(
+              document.createTextNode('A full score (' + nMax + '/' + nMax + ') next test lifts your ' + subName + ' average to '),
+              el('strong', '', maxOneTestPct + '%'),
+              document.createTextNode('. Scoring '),
+              el('strong', '', reqTwo + ' / ' + nMax),
+              document.createTextNode(' in each of your next two tests will take you to ' + tPct + '%.')
+            );
+          } else {
+            resBox.append(
+              document.createTextNode('A full score (' + nMax + '/' + nMax + ') next test lifts your ' + subName + ' average from ' + stObj.avgPct + '% to '),
+              el('strong', '', maxOneTestPct + '%'),
+              document.createTextNode(' — build steady step-by-step milestones of +5% at a time.')
+            );
+          }
+        }
+      }
+
+      selSub.addEventListener('change', () => {
+        const vals = getDefaultsForSub(selSub.value);
+        tgtInp.value = String(vals.targetPct);
+        maxInp.value = String(vals.nextMax);
+        recalcTarget(false);
+      });
+      minusBtn.addEventListener('click', () => {
+        tgtInp.value = String(Math.max(35, (Number(tgtInp.value) || 60) - 5));
+        recalcTarget(true);
+      });
+      plusBtn.addEventListener('click', () => {
+        tgtInp.value = String(Math.min(100, (Number(tgtInp.value) || 60) + 5));
+        recalcTarget(true);
+      });
+      tgtInp.addEventListener('input', () => recalcTarget(true));
+      maxInp.addEventListener('input', () => recalcTarget(true));
+
+      recalcTarget(false);
+      body.append(grid, resBox);
+      det.append(body);
+      wrap.append(det);
+    }
+
+    mkCard.append(wrap);
+  }
+
+  function renderStudentStudyLibraryCard(container, cObj, stu, dailyOnly) {
+    const cat = window.ASCEND_LEARNING_CATALOG;
+    if (!cat || !stu) return;
+    const boardKey = cat.detectBoardClassKey(cObj, stu);
+    if (!boardKey || !cat.CATALOG[boardKey]) return;
+
+    const grp = cat.CATALOG[boardKey];
+    const stuSubs = cat.extractStudentSubjects(cObj, stu, dailyOnly);
+    const availSubs = stuSubs.length
+      ? stuSubs
+      : Object.keys(grp.subjects || {}).map(k => ({key: k, label: grp.subjects[k].title}));
+    if (!availSubs.length) return;
+
+    function subHasDownloads(subKey) {
+      const se = grp.subjects && grp.subjects[subKey];
+      if (!se) return false;
+      return Boolean((Array.isArray(se.hubLinks) && se.hubLinks.length) || (Array.isArray(se.chapters) && se.chapters.length));
+    }
+
+    const anyDownloads = availSubs.some(s => subHasDownloads(s.key));
+    const defaultSub = availSubs.find(s => subHasDownloads(s.key)) || availSubs[0];
+
+    let activeSubKey = pLibSubByStu[stu.id] || defaultSub.key;
+    if (!availSubs.some(s => s.key === activeSubKey)) {
+      activeSubKey = defaultSub.key;
+      pLibSubByStu[stu.id] = activeSubKey;
+    }
+
+    const activeItem = availSubs.find(s => s.key === activeSubKey) || defaultSub;
+    const sEntry = (grp.subjects && grp.subjects[activeItem.key]) || null;
+    const activeHasDownloads = subHasDownloads(activeItem.key);
+
+    const card = el('div', 'att-card no-print');
+    const head = el('div', 'att-row-between');
+    head.style.marginBottom = '10px';
+    const titleWrap = el('div', '');
+    const h = el('h2', 'att-sec-title', (anyDownloads ? 'My Study Library \u00b7 ' : 'Exam Strategy & Study Support \u00b7 ') + grp.label);
+    h.style.margin = '0';
+    titleWrap.append(
+      h,
+      el('p', 'att-help-line', anyDownloads
+        ? 'Chapter notes, syllabus guides, and practice papers matched to your enrolled subjects.'
+        : 'Board exam answer-writing strategies and classroom study support for your enrolled subjects.')
+    );
+    head.append(titleWrap);
+
+    if (availSubs.length > 1) {
+      const pills = el('div', 'att-pill-row');
+      availSubs.forEach(s => {
+        const b = el('button', 'att-filter-chip' + (s.key === activeSubKey ? ' is-active' : ''), s.label);
+        b.type = 'button';
+        b.addEventListener('click', () => {
+          pLibSubByStu[stu.id] = s.key;
+          pLibFilterByStu[stu.id] = '';
+          renderStudentCompleteProfile(cObj, stu);
+        });
+        pills.append(b);
+      });
+      head.append(pills);
+    }
+    card.append(head);
+
+    if (sEntry && Array.isArray(sEntry.hubLinks) && sEntry.hubLinks.length) {
+      const hubRow = el('div', 'att-lib-hub-links');
+      sEntry.hubLinks.forEach(hl => {
+        const a = document.createElement('a');
+        a.className = 'att-focus-btn' + (hl.primary ? ' is-primary' : '');
+        a.href = hl.url;
+        a.target = '_blank';
+        a.rel = 'noopener';
+        a.textContent = hl.label;
+        hubRow.append(a);
+      });
+      card.append(hubRow);
+    }
+
+    const chapters = (sEntry && Array.isArray(sEntry.chapters)) ? sEntry.chapters : [];
+    if (chapters.length > 0) {
+      const listWrap = el('div', '');
+      let curQuery = String(pLibFilterByStu[stu.id] || '');
+
+      if (chapters.length > 5) {
+        const searchInp = document.createElement('input');
+        searchInp.type = 'search';
+        searchInp.className = 'att-lib-search';
+        searchInp.placeholder = 'Search ' + sEntry.title + ' chapters (e.g. ' + chapters[0].title + (chapters[3] ? (', ' + chapters[3].title) : '') + ')...';
+        searchInp.value = curQuery;
+        searchInp.addEventListener('input', () => {
+          curQuery = searchInp.value;
+          pLibFilterByStu[stu.id] = curQuery;
+          renderChapterRows();
+        });
+        card.append(searchInp);
+      }
+
+      const rowsBox = el('div', 'att-lib-ch-list');
+      const moreWrap = el('div', 'att-show-more-wrap');
+
+      function renderChapterRows() {
+        rowsBox.replaceChildren();
+        moreWrap.replaceChildren();
+        const q = curQuery.trim().toLowerCase();
+        const filtered = !q
+          ? chapters
+          : chapters.filter(ch => {
+              if (ch.title.toLowerCase().indexOf(q) !== -1 || ch.num.toLowerCase().indexOf(q) !== -1) return true;
+              return (ch.keywords || []).some(k => k.toLowerCase().indexOf(q) !== -1);
+            });
+
+        if (!filtered.length) {
+          rowsBox.append(el('div', 'att-empty', 'No matching chapter found for "' + curQuery.trim() + '".'));
+          return;
+        }
+
+        const showAll = Boolean(q) || Boolean(pLibShowAllByStu[stu.id + ':' + activeSubKey]);
+        const limit = 6;
+        const visible = showAll ? filtered : filtered.slice(0, limit);
+
+        visible.forEach(ch => {
+          const r = el('div', 'att-lib-ch-row');
+          const info = el('div', 'att-lib-ch-info');
+          info.append(
+            el('span', 'att-lib-ch-num', ch.num),
+            el('span', 'att-lib-ch-title', ch.title)
+          );
+          const links = el('div', 'att-lib-ch-links');
+          if (ch.notesUrl) {
+            const a = document.createElement('a');
+            a.className = 'att-lib-mini-link is-pri';
+            a.href = ch.notesUrl;
+            a.target = '_blank';
+            a.rel = 'noopener';
+            a.textContent = ch.summaryUrl ? 'Notes' : 'Open PDF';
+            links.append(a);
+          }
+          if (ch.summaryUrl) {
+            const a = document.createElement('a');
+            a.className = 'att-lib-mini-link';
+            a.href = ch.summaryUrl;
+            a.target = '_blank';
+            a.rel = 'noopener';
+            a.textContent = 'Summary';
+            links.append(a);
+          }
+          if (ch.practiceUrl) {
+            const a = document.createElement('a');
+            a.className = 'att-lib-mini-link';
+            a.href = ch.practiceUrl;
+            a.target = '_blank';
+            a.rel = 'noopener';
+            a.textContent = 'Practice';
+            links.append(a);
+          }
+          if (ch.quizUrl) {
+            const a = document.createElement('a');
+            a.className = 'att-lib-mini-link';
+            a.href = ch.quizUrl;
+            a.target = '_blank';
+            a.rel = 'noopener';
+            a.textContent = 'Quiz';
+            links.append(a);
+          }
+          if (ch.pdfUrl && ch.summaryUrl) {
+            const a = document.createElement('a');
+            a.className = 'att-lib-mini-link';
+            a.href = ch.pdfUrl;
+            a.setAttribute('download', '');
+            a.textContent = 'PDF';
+            links.append(a);
+          }
+          r.append(info, links);
+          rowsBox.append(r);
+        });
+
+        if (!q && filtered.length > limit) {
+          const btn = el('button', 'att-show-more-btn', showAll
+            ? ('Show top ' + limit + ' chapters')
+            : ('Show all ' + filtered.length + ' ' + sEntry.title + ' chapters'));
+          btn.type = 'button';
+          btn.addEventListener('click', () => {
+            const k = stu.id + ':' + activeSubKey;
+            pLibShowAllByStu[k] = !pLibShowAllByStu[k];
+            renderChapterRows();
+          });
+          moreWrap.append(btn);
+        }
+      }
+
+      renderChapterRows();
+      listWrap.append(rowsBox, moreWrap);
+      card.append(listWrap);
+    }
+
+    const tipText = (sEntry && sEntry.studyTip)
+      || ('Keep a dedicated ' + activeItem.label + ' notebook for formulas, key definitions, and corrections from every class test.');
+    if (!activeHasDownloads) {
+      const classNote = el('p', 'att-help-line', 'Printed notes and practice sheets for ' + activeItem.label + ' are distributed directly in class.');
+      classNote.style.marginTop = '8px';
+      card.append(classNote);
+    }
+    const tipBox = el('div', 'att-lib-tip');
+    tipBox.append(el('b', '', activeItem.label + ' Exam Strategy: '), document.createTextNode(tipText));
+    card.append(tipBox);
+
+    if (!activeHasDownloads && Boolean(portalData && portalData.scopedStudent)) {
+      const reqRow = el('div', 'att-focus-actions');
+      const reqBtn = el('button', 'att-focus-btn', 'Request Practice Questions / Ask Doubt \u2192');
+      reqBtn.type = 'button';
+      reqBtn.addEventListener('click', () => {
+        prefillStudentAcademicHelp(cObj, stu, 'Hello Ascend teachers, could you share practice questions or revision guidance for ' + activeItem.label + '?');
+      });
+      reqRow.append(reqBtn);
+      card.append(reqRow);
+    }
+
+    container.append(card);
+  }
+
   function renderParentView() {
     if (!portalData) return;
     document.querySelectorAll('#attDataTabs .att-mode-tab').forEach(b => {
@@ -6388,6 +7654,7 @@
       });
 
       if (!myEntries.length) {
+        setStudentMonogram('');
         if ($('attPrintReportTopBtn')) $('attPrintReportTopBtn').hidden = true;
         if ($('attScopedSiblingCard')) $('attScopedSiblingCard').hidden = true;
         $('attStudentProfileWrap').hidden = false;
@@ -6401,6 +7668,7 @@
       pStudentId = chosen.stu.id;
       pClass = chosen.cls.name;
 
+      setStudentMonogram(chosen.stu.name);
       $('attParentHeading').textContent = chosen.stu.name;
       $('attParentSubheading').textContent = [
         chosen.cls.name,
@@ -6449,6 +7717,7 @@
     subjPills.replaceChildren();
 
     if (!classes.length) {
+      setStudentMonogram('');
       $('attDataTabs').hidden = false;
       if ($('attBackBatchTopBtn')) $('attBackBatchTopBtn').hidden = true;
       if ($('attPrintReportTopBtn')) $('attPrintReportTopBtn').hidden = true;
@@ -6484,6 +7753,7 @@
 
     if (isSingle) {
       const stu = cObj.students.find(s => s.id === pStudentId);
+      setStudentMonogram(stu ? stu.name : '');
       $('attDataTabs').hidden = true;
       if ($('attBackBatchTopBtn')) $('attBackBatchTopBtn').hidden = false;
       if ($('attPrintReportTopBtn')) $('attPrintReportTopBtn').hidden = false;
@@ -6495,6 +7765,7 @@
       return;
     }
 
+    setStudentMonogram('');
     $('attDataTabs').hidden = false;
     if ($('attBackBatchTopBtn')) $('attBackBatchTopBtn').hidden = true;
     if ($('attPrintReportTopBtn')) $('attPrintReportTopBtn').hidden = true;
@@ -6615,6 +7886,11 @@
 
     strip.append(c1, c2, c3);
     container.append(strip);
+
+    // 1B. Personalized Weekly Focus & Missed-Class Recovery Card (Screen Only — Zero Print Impact!)
+    try {
+      renderStudentWeeklyFocusCard(container, cObj, stu, dailyOnly, stuSubjects, batchRecords, stuMarks);
+    } catch (e) {}
 
     // 2. Clean Flat Subject-Wise Attendance Rows (omitted for 1-to-1 daily-only)
     if (!dailyOnly) {
@@ -6760,14 +8036,38 @@
         const stTd = el('td');
         stTd.append(el('span', 'att-status-word ' + (isAbs ? 'a' : 'p'), isAbs ? 'Absent' : 'Present'));
         const cleanNote = r.note ? normalizeHonorific(r.note) : '—';
+        const noteTd = el('td', 'col-left', cleanNote);
+        if (isAbs) {
+          try {
+            const missRes = resolveMissedLessonResource(cObj, stu, dailyOnly, r);
+            if (missRes && (missRes.url || missRes.revKey)) {
+              const localProg = loadStuLocalProgress(stu.id);
+              const isRev = Boolean(localProg.revised && localProg.revised[missRes.revKey] && localProg.revised[missRes.revKey].done);
+              const wrapSpan = el('span', 'att-catchup-inline no-print');
+              if (missRes.url) {
+                const a = document.createElement('a');
+                a.className = 'att-catchup-link';
+                a.href = missRes.url;
+                a.target = '_blank';
+                a.rel = 'noopener';
+                a.textContent = 'Catch up \u2192';
+                wrapSpan.append(a);
+              }
+              if (isRev) {
+                wrapSpan.append(el('span', 'att-revised-mini', '\u2713 Revised'));
+              }
+              if (wrapSpan.childNodes.length) noteTd.append(wrapSpan);
+            }
+          } catch (e) {}
+        }
         if (dailyOnly) {
-          tr.append(dtTd, stTd, el('td', 'col-left', cleanNote));
+          tr.append(dtTd, stTd, noteTd);
         } else {
           tr.append(
             dtTd,
             el('td', 'col-left', r.subject),
             stTd,
-            el('td', 'col-left', cleanNote)
+            noteTd
           );
         }
         tbody.append(tr);
@@ -6792,6 +8092,11 @@
     }
     container.append(dateCard);
 
+    // 4B. Personalized My Study Library Card (Screen Only — Scoped Strictly to Student's Board, Class & Subjects!)
+    try {
+      renderStudentStudyLibraryCard(container, cObj, stu, dailyOnly);
+    } catch (e) {}
+
     // 5. Simple & Creative Parent / Student Feedback & Note Card (Screen Only — Hidden on Print!)
     renderStudentFeedbackCard(container, cObj, stu);
   }
@@ -6809,10 +8114,15 @@
     mkCard.append(headRow);
 
     if (!stuMarks.length) {
-      mkCard.append(el('p', 'att-help-line', 'Test scores and teacher remarks will appear here once tests are graded.'));
+      mkCard.append(el('p', 'att-help-line', 'Test scores, progress trends, and teacher remarks will appear here once tests are graded.'));
       container.append(mkCard);
       return;
     }
+
+    try {
+      const stuSubsForAnalytics = cObj.subjects.filter(sub => stu.subjects.indexOf(sub) !== -1);
+      renderStudentMarksAnalyticsBlock(mkCard, cObj, stu, dailyOnly, stuSubsForAnalytics, stuMarks);
+    } catch (e) {}
 
     const allTeachers = getTeachers();
     const tWrap = el('div', 'att-table-wrap');
@@ -6915,9 +8225,9 @@
     ta.id = 'attStudentFeedbackInput';
     ta.maxLength = 600;
     ta.placeholder = activeTopic.placeholder;
-    ta.value = pFbDraft;
+    ta.value = getStudentFbDraft(stu.id);
     ta.addEventListener('input', () => {
-      pFbDraft = ta.value;
+      setStudentFbDraft(stu.id, ta.value);
       updateSecondaryHref();
     });
 
@@ -6935,9 +8245,9 @@
     secondaryLink.rel = 'noopener';
 
     function buildFeedbackWaUrl(customMsg) {
-      const bodyText = (customMsg !== undefined ? customMsg : pFbDraft).trim();
+      const bodyText = (customMsg !== undefined ? customMsg : getStudentFbDraft(stu.id)).trim();
       const textLines = [
-        '*Ascend Student Portal — ' + pFbCategory + '*',
+        '*My Ascend Portal — ' + pFbCategory + '*',
         'Student: ' + stu.name + (stu.idNo ? (' (' + stu.idNo + ')') : ''),
         'Batch: ' + cObj.name,
         'From: ' + pFbSender,
@@ -6947,8 +8257,8 @@
     }
 
     function buildFeedbackMailUrl(customMsg) {
-      const bodyText = (customMsg !== undefined ? customMsg : pFbDraft).trim();
-      const subj = 'Ascend Portal ' + pFbCategory + ' — ' + stu.name + (stu.idNo ? (' (' + stu.idNo + ')') : '');
+      const bodyText = (customMsg !== undefined ? customMsg : getStudentFbDraft(stu.id)).trim();
+      const subj = 'My Ascend ' + pFbCategory + ' — ' + stu.name + (stu.idNo ? (' (' + stu.idNo + ')') : '');
       const bodyLines = [
         'Student: ' + stu.name + (stu.idNo ? (' (' + stu.idNo + ')') : ''),
         'Batch: ' + cObj.name,
@@ -7000,7 +8310,7 @@
           createdAt: humanDate(currentTodayIso())
         });
         window.open(waUrl, '_blank', 'noopener');
-        pFbDraft = '';
+        setStudentFbDraft(stu.id, '');
         renderStudentCompleteProfile(cObj, stu);
         const freshAlert = $('attStudentFeedbackAlert');
         if (freshAlert) showAlert(freshAlert, 'ok', 'Opened WhatsApp with your note pre-filled for Ascend Office.');
@@ -7043,7 +8353,7 @@
         return;
       }
 
-      pFbDraft = '';
+      setStudentFbDraft(stu.id, '');
       applyPortalData(res, false);
       const freshAlert = $('attStudentFeedbackAlert');
       if (freshAlert) showAlert(freshAlert, 'ok', res.notice || 'Thank you! Your message has been sent to Ascend.');

@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow, noarchive">
-  <title>Attendance Portal | Ascend Coaching Institute Gangtok</title>
-  <meta name="description" content="Class-wise, batch-wise, and subject-wise student attendance portal for Ascend Coaching Institute, Gangtok.">
+  <title>My Ascend — Student Progress, Attendance &amp; Learning Portal | Ascend Coaching Institute Gangtok</title>
+  <meta name="description" content="My Ascend personal student progress, attendance, test marks evolution, and study library portal for Ascend Coaching Institute, Gangtok.">
   <meta name="theme-color" content="#ef1c24">
   <link rel="icon" type="image/png" href="../assets/favicon.png">
   <link rel="stylesheet" href="../styles.css">
-  <link rel="stylesheet" href="attendance.css?v=19">
+  <link rel="stylesheet" href="attendance.css?v=24">
 </head>
 <body data-page="attendance">
 <header class="site-header att-header">
@@ -57,7 +57,8 @@
     <!-- 1. Clean Minimal Portal Sign-In Card -->
     <section class="att-auth-wrap" id="attAuthSection">
       <div class="att-auth-card">
-        <h1 id="attAuthTitle">Attendance &amp; Marks</h1>
+        <h1 id="attAuthTitle">My Ascend</h1>
+        <p class="att-auth-sub" id="attAuthSubtitle">Attendance &middot; Performance &middot; Learning</p>
 
         <div class="att-role-tabs" id="attRoleSwitchBar" role="tablist" aria-label="Select login type">
           <button class="att-role-tab is-current" type="button" data-auth-role="parent" id="roleParentLink">Student</button>
@@ -788,10 +789,13 @@
     <!-- 4. Parent & Student Clean Attendance + Subject-Wise Marks View -->
     <section id="attParentSection" hidden>
       <div class="att-topbar">
-        <div class="att-title-block">
-          <span class="eyebrow" id="attParentSession">SESSION 2026–27</span>
-          <h1 id="attParentHeading">Student Attendance &amp; Marks</h1>
-          <p class="att-help-line" id="attParentSubheading">Track date-wise &amp; subject-wise attendance and test marks.</p>
+        <div class="att-title-block att-stu-header-row">
+          <div class="att-stu-monogram no-print" id="attParentMonogram" aria-hidden="true" hidden></div>
+          <div class="att-stu-header-text">
+            <span class="eyebrow" id="attParentSession">SESSION 2026–27</span>
+            <h1 id="attParentHeading">My Ascend</h1>
+            <p class="att-help-line" id="attParentSubheading">Track attendance, test progress, and personalized study resources.</p>
+          </div>
         </div>
         <div class="att-btn-group" id="attParentTopActions">
           <div class="att-mode-tabs" id="attDataTabs">
@@ -865,7 +869,8 @@
   </div>
 </footer>
 
-<script src="attendance-config.js?v=19"></script>
-<script src="attendance.js?v=19"></script>
+<script src="attendance-config.js?v=24"></script>
+<script src="learning-resources.js?v=24"></script>
+<script src="attendance.js?v=24"></script>
 </body>
 </html>
