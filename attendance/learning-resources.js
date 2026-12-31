@@ -242,6 +242,28 @@ window.ASCEND_LEARNING_CATALOG = (() => {
           ],
           studyTip: 'Focus on exact biological location-and-function pairs, experiment control setups, and crisp pencil diagrams.',
           chapters: []
+        },
+        geography: {
+          title: 'Geography',
+          hubLinks: [
+            {label: 'ICSE 10 Study Notes Hub', url: '../notes.html#icse-10'}
+          ],
+          studyTip: 'Practise 4-figure and 6-figure Survey of India toposheet grid references, neat India map markings with arrows, and 5 core Section B units (Climate, Soil, Water, Minerals/Transport, Waste).',
+          chapters: []
+        },
+        history: {
+          title: 'History & Civics',
+          hubLinks: [
+            {label: 'ICSE 10 Study Notes Hub', url: '../notes.html#icse-10'}
+          ],
+          studyTip: 'Write crisp point-wise sub-parts for Union Parliament, Executive & Judiciary in Civics, and anchor Indian National Movement & Contemporary World answers with exact years, causes, and clauses.',
+          chapters: []
+        },
+        hindi: {
+          title: 'Hindi',
+          hubLinks: [],
+          studyTip: 'Revise speaker-and-context extracts in Sahitya Sagar / Ekanki Sanchay, strict letter and essay format in Section A, and daily Muhavare, Vilom, and Vakya Parivartan drills.',
+          chapters: []
         }
       }
     },

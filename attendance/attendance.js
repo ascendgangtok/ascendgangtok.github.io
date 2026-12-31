@@ -2460,7 +2460,8 @@
       const mergedPhones = parsePhoneList(
         jenEntries.reduce((acc, e) => acc.concat(Array.isArray(e.stu.phones) ? e.stu.phones : []), [])
       );
-      const credSource = jenEntries.find(e => Array.isArray(e.stu.phones) && e.stu.phones.length > 0)
+      const orderedJen = [pri, sec].concat(jenEntries).filter(Boolean);
+      const credSource = orderedJen.find(e => Array.isArray(e.stu.phones) && e.stu.phones.length > 0)
         || (sec && sec.stu.idNo ? sec : pri);
 
       // Build Jenifer's exact personal attendance records without double-counting dates or absorbing Bhavika-only days!
@@ -2491,7 +2492,9 @@
         })
         .sort((a, b) => a.date.localeCompare(b.date));
 
-      const myAssigned = jenEntries.map(e => String(e.stu.myAssignedSubjects || '').trim()).find(Boolean) || '';
+      const myAssigned = [pri, sec].concat(jenEntries).filter(Boolean)
+        .map(e => String(e.stu.myAssignedSubjects || '').replace(/\s*,\s*/g, ', ').trim())
+        .find(Boolean) || '';
       const mergedIdNo = jenEntries.map(e => String(e.stu.idNo || '').trim()).find(Boolean) || '';
       const mergedOpted = jenEntries.map(e => String(e.stu.optedSubjects || '').trim()).find(Boolean)
         || 'Physics, Chemistry, Mathematics, Biology';
@@ -3525,7 +3528,28 @@
       resetPinBtn.title = 'Generate a fresh 4-digit PIN and sign out any previously remembered phones for this student';
       resetPinBtn.addEventListener('click', async () => {
         if (!window.confirm('Generate a new 4-digit PIN for ' + stu.name + ' and sign out previously remembered phones?')) return;
-        await runAdminMutation({action: 'reset_student_pin', studentId: stu.id});
+        const priId = (stu._backendTarget && stu._backendTarget.studentId) ? stu._backendTarget.studentId : stu.id;
+        const rRes = await runAdminMutation({action: 'reset_student_pin', studentId: priId});
+        if (rRes && rRes.ok && stu._secondaryBackend && stu._secondaryBackend.studentId) {
+          let freshPin = '';
+          ((portalData && portalData._rawClasses) || []).forEach(rc => {
+            (rc.students || []).forEach(rs => { if (rs.id === priId && rs.pin) freshPin = rs.pin; });
+          });
+          if (/^\d{4,8}$/.test(freshPin)) {
+            await runAdminMutation({
+              action: 'update_student',
+              studentId: stu._secondaryBackend.studentId,
+              idNo: stu.idNo || '',
+              name: stu.name,
+              className: stu._secondaryBackend.className,
+              subjects: stu._secondaryBackend.rawSubjects || [DAILY_ATT_SUBJECT],
+              phones: Array.isArray(stu.phones) ? stu.phones : [],
+              gradeLabel: stu.gradeLabel || 'ICSE Class 10',
+              optedSubjects: stu.optedSubjects || '',
+              pin: freshPin
+            });
+          }
+        }
       });
       resetPinWrap.append(resetPinBtn);
       loginGrid.append(resetPinWrap);
@@ -3636,12 +3660,16 @@
         optedSubjects: optedInp.value.trim(),
         studentTeachers: chosenTeachers
       };
+      const syncDualBackend = Boolean(stayingInUnified && stu._secondaryBackend && stu._secondaryBackend.studentId);
+      const syncPin = (isCeo && cleanPinVal) ? cleanPinVal : String(stu.pin || '').trim();
       if (isCeo && cleanPinVal) {
         updatePayload.pin = cleanPinVal;
+      } else if (syncDualBackend && /^\d{4,8}$/.test(syncPin)) {
+        updatePayload.pin = syncPin;
       }
       const res = await runAdminMutation(updatePayload);
-      // Keep Jenifer's legacy secondary record (S0042) phone/PIN/ID synced if present!
-      if (res && res.ok && stayingInUnified && stu._secondaryBackend && stu._secondaryBackend.studentId) {
+      // Keep Jenifer's legacy secondary record (S0042) phone/PIN/ID synced if present so parent phone+PIN login returns both!
+      if (res && res.ok && syncDualBackend) {
         const secPayload = {
           action: 'update_student',
           studentId: stu._secondaryBackend.studentId,
@@ -3653,7 +3681,7 @@
           gradeLabel: gradeInp.value.trim() || 'ICSE Class 10',
           optedSubjects: optedInp.value.trim()
         };
-        if (isCeo && cleanPinVal) secPayload.pin = cleanPinVal;
+        if (/^\d{4,8}$/.test(syncPin)) secPayload.pin = syncPin;
         await runAdminMutation(secPayload);
       }
       if (res && res.ok) {
@@ -6599,6 +6627,31 @@
         return;
       }
 
+      const myLogsToday = me
+        ? ((portalData.teacherAttendance || []).filter(ta => ta.date === tDate && ta.teacherId === me.id))
+        : [];
+      const rawClassesList = (portalData && portalData._rawClasses) || [];
+      function viewerSavedBackendGroup(rawClsName, rawSubName) {
+        if (me) {
+          return myLogsToday.some(ta =>
+            (ta._rawClassName || ta.className) === rawClsName &&
+            (!ta._rawSubject || ta._rawSubject === rawSubName)
+          );
+        }
+        return Boolean(findRawRecord(tDate, rawClsName, rawSubName));
+      }
+      function isSingleStudentDedicatedRawClass(stu, rawClsName) {
+        const rawCls = rawClassesList.find(rc => rc.name === rawClsName);
+        if (!rawCls || !Array.isArray(rawCls.students) || !rawCls.students.length) return false;
+        const allowedIds = new Set([stu._backendTarget ? stu._backendTarget.studentId : stu.id].concat(stu._aliasIds || []));
+        return rawCls.students.every(rs => allowedIds.has(rs.id));
+      }
+      function rawClassHasOnlyUnifiedStudents(rawClsName) {
+        const rawCls = rawClassesList.find(rc => rc.name === rawClsName);
+        if (!rawCls || !Array.isArray(rawCls.students)) return true;
+        return rawCls.students.every(rs => isIcse10OneToOneCandidate(rs, rawCls));
+      }
+
       const groups = new Map();
       activeStus.forEach(stu => {
         const bt = stu._backendTarget;
@@ -6606,7 +6659,7 @@
         const btSub = resolveSayameeBackendSubject(stu, me, chosenTeacherObj);
         if (clearFlag) {
           const rawRec = findRawRecord(tDate, bt.className, btSub);
-          if (!rawRec) return;
+          if (!rawRec || !viewerSavedBackendGroup(bt.className, btSub) || !rawClassHasOnlyUnifiedStudents(bt.className)) return;
         }
         const gKey = bt.className + '||' + btSub;
         if (!groups.has(gKey)) {
@@ -6621,6 +6674,28 @@
           grp.presentCount++;
         }
       });
+
+      // If a teacher previously saved a dedicated 1-student backend record today and now switches that student to "—" (No Session), clear that dedicated record cleanly
+      const skippedClears = [];
+      if (!clearFlag && unlockedRole !== 'admin' && enrolled.length > 1) {
+        enrolled.forEach(stu => {
+          if (!tSkippedSet.has(stu.id) || !stu._backendTarget) return;
+          const bt = stu._backendTarget;
+          const btSub = resolveSayameeBackendSubject(stu, me, chosenTeacherObj);
+          const gKey = bt.className + '||' + btSub;
+          if (groups.has(gKey)) return;
+          if (isSingleStudentDedicatedRawClass(stu, bt.className) && findRawRecord(tDate, bt.className, btSub) && viewerSavedBackendGroup(bt.className, btSub)) {
+            if (!skippedClears.some(x => x.className === bt.className && x.subject === btSub)) {
+              skippedClears.push({className: bt.className, subject: btSub});
+            }
+          }
+        });
+      }
+
+      if (clearFlag && !groups.size) {
+        showAlert(attAlertBox, 'warn', 'No saved attendance record authored by you was found for ' + humanDate(tDate) + '.');
+        return;
+      }
 
       busy = true;
       const saveBtn = $('attSaveBtn');
@@ -6649,6 +6724,24 @@
         totalP += grp.presentCount;
         totalT += grp.totalCount;
         grp.absentNames.forEach(nm => allAbsNames.push(nm));
+      }
+      if ((!res || res.ok) && skippedClears.length > 0) {
+        for (const sc of skippedClears) {
+          res = await apiPost({
+            action: 'mark',
+            code: activeCode,
+            date: tDate,
+            className: sc.className,
+            subject: sc.subject,
+            teacherId: chosenTeacherObj ? chosenTeacherObj.id : '',
+            teacherName: chosenTeacherName,
+            topic: '',
+            absentIds: [],
+            note: '',
+            clear: true
+          });
+          if (!res || !res.ok) break;
+        }
       }
 
       busy = false;
@@ -9470,7 +9563,14 @@
       const dMap = new Map();
       (stu._personalRecords || []).forEach(r => {
         allDatesSet.add(r.date);
-        dMap.set(r.date, r);
+        if (!dMap.has(r.date)) {
+          dMap.set(r.date, {recs: [], anyAbs: false, notes: []});
+        }
+        const bucket = dMap.get(r.date);
+        const isAbs = (r.absentIds || []).indexOf(stu.id) !== -1;
+        bucket.recs.push(r);
+        if (isAbs) bucket.anyAbs = true;
+        if (r.note && bucket.notes.indexOf(r.note) === -1) bucket.notes.push(r.note);
       });
       recMapByStu.set(stu.id, dMap);
     });
@@ -9504,19 +9604,21 @@
     students.forEach((stu, idx) => {
       const tr = el('tr');
       const dMap = recMapByStu.get(stu.id) || new Map();
-      let held = 0, pres = 0;
+      const pRecs = stu._personalRecords || [];
+      const held = pRecs.length;
+      let pres = 0;
+      pRecs.forEach(r => { if ((r.absentIds || []).indexOf(stu.id) === -1) pres++; });
+
       const dayCells = sortedDates.map(iso => {
         const td = el('td');
-        const r = dMap.get(iso);
-        if (!r) {
+        const bucket = dMap.get(iso);
+        if (!bucket) {
           td.append(el('span', 'badge-noclass', '\u00b7'));
           td.title = 'No class scheduled for ' + stu.name + ' on ' + humanDate(iso);
           return td;
         }
-        held++;
-        const isAbs = (r.absentIds || []).indexOf(stu.id) !== -1;
-        if (!isAbs) pres++;
-        if (r.note) td.title = r.note;
+        const isAbs = bucket.anyAbs;
+        if (bucket.notes.length) td.title = bucket.notes.join(' \u00b7 ');
         td.append(el('span', isAbs ? 'badge-a' : 'badge-p', isAbs ? 'A' : 'P'));
         return td;
       });
@@ -9524,7 +9626,8 @@
       const attTd = el('td', 'col-sum');
       attTd.append(makePctBadge(pres, held));
       if (held > 0) {
-        attTd.append(el('div', 'att-1to1-substat', pres + '/' + held + ' days'));
+        const unitLbl = held === dMap.size ? (held === 1 ? 'day' : 'days') : (held === 1 ? 'class' : 'classes');
+        attTd.append(el('div', 'att-1to1-substat', pres + '/' + held + ' ' + unitLbl));
       }
 
       const mkStats = computeStudentOverallMarksStats(cObj.name, stu.id);
@@ -9585,7 +9688,11 @@
       const attTd = el('td', 'col-sum');
       attTd.append(makePctBadge(pres, pRecs.length));
       if (pRecs.length > 0) {
-        attTd.append(el('div', 'att-1to1-substat', pres + '/' + pRecs.length + ' days'));
+        const uniqueDatesCnt = new Set(pRecs.map(r => r.date)).size;
+        const unitLbl = pRecs.length === uniqueDatesCnt
+          ? (pRecs.length === 1 ? 'day' : 'days')
+          : (pRecs.length === 1 ? 'class' : 'classes');
+        attTd.append(el('div', 'att-1to1-substat', pres + '/' + pRecs.length + ' ' + unitLbl));
       }
 
       const mkStats = computeStudentOverallMarksStats(cObj.name, stu.id);
