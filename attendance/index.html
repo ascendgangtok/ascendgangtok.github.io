@@ -9,7 +9,7 @@
   <meta name="theme-color" content="#ef1c24">
   <link rel="icon" type="image/png" href="../assets/favicon.png">
   <link rel="stylesheet" href="../styles.css">
-  <link rel="stylesheet" href="attendance.css?v=25">
+  <link rel="stylesheet" href="attendance.css?v=26">
 </head>
 <body data-page="attendance">
 <header class="site-header att-header">
@@ -227,6 +227,14 @@
           <!-- Create / Edit Class & Batch Form -->
           <form id="admClassForm" class="att-subpanel" hidden>
             <h3 class="att-subpanel-title" id="admClassFormTitle">Add New Class / Batch</h3>
+            <div class="att-presets-bar" id="admBatchQuickPresets" style="margin:0 0 12px">
+              <span class="att-presets-label">Quick Setup:</span>
+              <button class="att-preset-chip" type="button" data-batch-preset="home">Home Tuition (1-to-1)</button>
+              <button class="att-preset-chip" type="button" data-batch-preset="onemonth">1-Month Tuition (1-to-1)</button>
+              <button class="att-preset-chip" type="button" data-batch-preset="icse7">ICSE Class 7 · Regular</button>
+              <button class="att-preset-chip" type="button" data-batch-preset="icse8">ICSE Class 8 · Regular</button>
+              <button class="att-preset-chip" type="button" data-batch-preset="icse9">ICSE Class 9 · Regular</button>
+            </div>
             <input type="hidden" id="admClsOriginalName" value="">
             <label class="att-check-chip" style="margin-bottom:12px;width:max-content;max-width:100%">
               <input type="checkbox" id="admClsDailyOnly">
@@ -278,12 +286,18 @@
             </div>
             <div class="att-controls-grid" id="admStuIndividualMeta" style="grid-template-columns:1fr 1.5fr;margin-bottom:12px" hidden>
               <div class="att-control">
-                <label for="admStuGrade">Student's Class / Board (optional)</label>
-                <input type="text" id="admStuGrade" maxlength="60" placeholder="e.g. ICSE Class 10 / CBSE Class 9">
+                <label for="admStuGrade">Student's Class / Board (unlocks matched Basics / Notes)</label>
+                <input type="text" id="admStuGrade" maxlength="60" placeholder="e.g. ICSE Class 8 / ICSE Class 9 / CBSE Class 10">
+                <div class="att-presets-bar" id="admStuGradeQuickChips" style="margin-top:6px">
+                  <span class="att-presets-label" style="font-size:12px">1-Tap ICSE Basics:</span>
+                  <button class="att-preset-chip" type="button" data-grade-preset="ICSE Class 7" style="height:28px;font-size:12.5px;padding:0 10px">ICSE Class 7</button>
+                  <button class="att-preset-chip" type="button" data-grade-preset="ICSE Class 8" style="height:28px;font-size:12.5px;padding:0 10px">ICSE Class 8</button>
+                  <button class="att-preset-chip" type="button" data-grade-preset="ICSE Class 9" style="height:28px;font-size:12.5px;padding:0 10px">ICSE Class 9</button>
+                </div>
               </div>
               <div class="att-control">
                 <label for="admStuOptedSubs">Opted Subjects (for reference, optional)</label>
-                <input type="text" id="admStuOptedSubs" maxlength="160" placeholder="e.g. Physics, Chemistry, Mathematics, Biology">
+                <input type="text" id="admStuOptedSubs" maxlength="160" placeholder="e.g. Mathematics, Physics, Chemistry">
               </div>
             </div>
             <div class="att-field" id="admAddStuTeacherField" style="margin-bottom:12px" hidden>
@@ -869,8 +883,8 @@
   </div>
 </footer>
 
-<script src="attendance-config.js?v=25"></script>
-<script src="learning-resources.js?v=25"></script>
-<script src="attendance.js?v=25"></script>
+<script src="attendance-config.js?v=26"></script>
+<script src="learning-resources.js?v=26"></script>
+<script src="attendance.js?v=26"></script>
 </body>
 </html>

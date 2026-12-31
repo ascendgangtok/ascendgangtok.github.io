@@ -3292,6 +3292,7 @@
   $('admNewClassBtn').addEventListener('click', () => {
     const form = $('admClassForm');
     $('admClassFormTitle').textContent = 'Add New Class / Batch';
+    if ($('admBatchQuickPresets')) $('admBatchQuickPresets').hidden = false;
     $('admClsOriginalName').value = '';
     $('admClsGroup').value = '';
     const isOneToOneFilter = admProgFilter === 'One-to-One';
@@ -3303,12 +3304,47 @@
     $('admClsGroup').focus();
   });
 
+  if ($('admBatchQuickPresets')) {
+    $('admBatchQuickPresets').querySelectorAll('[data-batch-preset]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const key = btn.getAttribute('data-batch-preset');
+        if (key === 'home') {
+          syncClassDailyModeToggle(true);
+          $('admClsGroup').value = 'Home Tuition';
+          $('admClsBatch').value = '1-to-1 Home Tuition';
+        } else if (key === 'onemonth') {
+          syncClassDailyModeToggle(true);
+          $('admClsGroup').value = '1-Month Tuition';
+          $('admClsBatch').value = '1-to-1 Short Course';
+        } else if (key === 'icse7' || key === 'icse8' || key === 'icse9') {
+          const gNum = key.replace('icse', '');
+          syncClassDailyModeToggle(false);
+          $('admClsGroup').value = 'ICSE Class ' + gNum;
+          $('admClsBatch').value = 'Regular Batch';
+          $('admClsSubjects').value = 'Mathematics, Physics, Chemistry';
+        }
+      });
+    });
+  }
+
+  if ($('admStuGradeQuickChips')) {
+    $('admStuGradeQuickChips').querySelectorAll('[data-grade-preset]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if ($('admStuGrade')) $('admStuGrade').value = btn.getAttribute('data-grade-preset') || '';
+        if ($('admStuOptedSubs') && !$('admStuOptedSubs').value.trim()) {
+          $('admStuOptedSubs').value = 'Mathematics, Physics, Chemistry';
+        }
+      });
+    });
+  }
+
   $('admEditClassBtn').addEventListener('click', () => {
     const cObj = (portalData.classes || []).find(c => c.name === admClass);
     if (!cObj) return;
     const parsed = splitClassBatch(cObj.name);
     const dailyOnly = isDailyOnlyBatch(cObj);
     $('admClassFormTitle').textContent = 'Edit Class / Batch — ' + cObj.name;
+    if ($('admBatchQuickPresets')) $('admBatchQuickPresets').hidden = true;
     $('admClsOriginalName').value = cObj.name;
     $('admClsGroup').value = cObj.classGroup || parsed.classGroup;
     $('admClsBatch').value = cObj.batchName !== undefined ? cObj.batchName : parsed.batchName;
@@ -7051,7 +7087,15 @@
     container.append(card);
   }
 
+  function isFoundationStudentProfile(cObj, stu) {
+    const cat = window.ASCEND_LEARNING_CATALOG;
+    if (!cat || !stu) return false;
+    const boardKey = cat.detectBoardClassKey(cObj, stu);
+    return Boolean(boardKey && cat.CATALOG[boardKey] && cat.CATALOG[boardKey].isFoundation);
+  }
+
   function renderStudentMarksAnalyticsBlock(mkCard, cObj, stu, dailyOnly, stuSubjects, stuMarks) {
+    const isFoundation = isFoundationStudentProfile(cObj, stu);
     const analytics = computeStudentMarksAnalytics(cObj, stu, dailyOnly, stuSubjects, stuMarks);
     const wrap = el('div', 'att-marks-analytics no-print');
 
@@ -7152,7 +7196,7 @@
         }
 
         const isPrivateStudent = Boolean(portalData && portalData.scopedStudent);
-        const reasons = (cat && Array.isArray(cat.POST_TEST_SLIP_REASONS)) ? cat.POST_TEST_SLIP_REASONS : [];
+        const reasons = (!isFoundation && cat && Array.isArray(cat.POST_TEST_SLIP_REASONS)) ? cat.POST_TEST_SLIP_REASONS : [];
         if (isPrivateStudent && reasons.length && Number.isFinite(testObj.pct) && testObj.pct < 95) {
           const localProg = loadStuLocalProgress(stu.id);
           const slipKey = (testObj.subject || '') + '|' + (testObj.testName || '') + '|' + (testObj.date || '');
@@ -7412,9 +7456,9 @@
       wrap.append(chartBox);
     }
 
-    const calcSummaryTarget = (chosenSummary && chosenSummary.subject !== 'All Tests')
+    const calcSummaryTarget = (!isFoundation && chosenSummary && chosenSummary.subject !== 'All Tests')
       ? chosenSummary
-      : gradedSubs[0];
+      : (!isFoundation ? gradedSubs[0] : null);
 
     if (calcSummaryTarget) {
       const localProg = loadStuLocalProgress(stu.id);
@@ -7573,10 +7617,19 @@
     if (!boardKey || !cat.CATALOG[boardKey]) return;
 
     const grp = cat.CATALOG[boardKey];
+    const isFoundation = Boolean(grp.isFoundation);
     const stuSubs = cat.extractStudentSubjects(cObj, stu, dailyOnly);
-    const availSubs = stuSubs.length
+    let availSubs = stuSubs.length
       ? stuSubs
       : Object.keys(grp.subjects || {}).map(k => ({key: k, label: grp.subjects[k].title}));
+
+    if (isFoundation) {
+      // Keep Foundation / Home / 1-Month Tuition strictly focused on the useful Core Basics subjects (Maths, Physics, Chemistry)
+      const coreFiltered = availSubs.filter(s => grp.subjects && grp.subjects[s.key]);
+      availSubs = coreFiltered.length
+        ? coreFiltered
+        : Object.keys(grp.subjects || {}).map(k => ({key: k, label: grp.subjects[k].title}));
+    }
     if (!availSubs.length) return;
 
     function subHasDownloads(subKey) {
@@ -7602,13 +7655,17 @@
     const head = el('div', 'att-row-between');
     head.style.marginBottom = '10px';
     const titleWrap = el('div', '');
-    const h = el('h2', 'att-sec-title', (anyDownloads ? 'My Study Library \u00b7 ' : 'Exam Strategy & Study Support \u00b7 ') + grp.label);
+    const h = el('h2', 'att-sec-title', isFoundation
+      ? ('Core Basics: Maths, Physics & Chemistry \u00b7 ' + grp.label)
+      : ((anyDownloads ? 'My Study Library \u00b7 ' : 'Exam Strategy & Study Support \u00b7 ') + grp.label));
     h.style.margin = '0';
     titleWrap.append(
       h,
-      el('p', 'att-help-line', anyDownloads
-        ? 'Chapter notes, syllabus guides, and practice papers matched to your enrolled subjects.'
-        : 'Board exam answer-writing strategies and classroom study support for your enrolled subjects.')
+      el('p', 'att-help-line', isFoundation
+        ? 'Essential concepts, formulae, practice sheets, and quick quizzes focused on building clear fundamentals.'
+        : (anyDownloads
+            ? 'Chapter notes, syllabus guides, and practice papers matched to your enrolled subjects.'
+            : 'Board exam answer-writing strategies and classroom study support for your enrolled subjects.'))
     );
     head.append(titleWrap);
 
@@ -7646,8 +7703,8 @@
     const isPrivateStudent = Boolean(portalData && portalData.scopedStudent);
     if (chapters.length > 0) {
       const listWrap = el('div', '');
-      let curQuery = String(pLibFilterByStu[stu.id] || '');
-      const progBar = isPrivateStudent ? el('div', 'att-lib-progress-bar') : null;
+      let curQuery = isFoundation ? '' : String(pLibFilterByStu[stu.id] || '');
+      const progBar = (isPrivateStudent && !isFoundation) ? el('div', 'att-lib-progress-bar') : null;
 
       function updateChapterProgressHeader() {
         if (!progBar) return;
@@ -7671,7 +7728,7 @@
         card.append(progBar);
       }
 
-      if (chapters.length > 5) {
+      if (!isFoundation && chapters.length > 5) {
         const searchInp = document.createElement('input');
         searchInp.type = 'search';
         searchInp.className = 'att-lib-search';
@@ -7705,12 +7762,12 @@
           return;
         }
 
-        const showAll = Boolean(q) || Boolean(pLibShowAllByStu[stu.id + ':' + activeSubKey]);
+        const showAll = isFoundation || Boolean(q) || Boolean(pLibShowAllByStu[stu.id + ':' + activeSubKey]);
         const limit = 6;
         const visible = showAll ? filtered : filtered.slice(0, limit);
 
         visible.forEach(ch => {
-          const r = el('div', 'att-lib-ch-row');
+          const r = el('div', 'att-lib-ch-row' + (ch.isPrimaryBasics ? ' is-primary-basics' : ''));
           const info = el('div', 'att-lib-ch-info');
           info.append(
             el('span', 'att-lib-ch-num', ch.num),
@@ -7718,7 +7775,7 @@
           );
 
           const rightWrap = el('div', 'att-lib-ch-right');
-          if (isPrivateStudent) {
+          if (isPrivateStudent && !isFoundation) {
             const chKey = boardKey + ':' + activeItem.key + ':' + ch.num;
             const st = (localProg && localProg.chapterChecks && localProg.chapterChecks[chKey]) || {rev: false, prac: false};
             const checksBox = el('div', 'att-ch-checks');
@@ -7793,7 +7850,14 @@
             a.textContent = 'Quiz';
             links.append(a);
           }
-          if (ch.pdfUrl && ch.summaryUrl) {
+          if (ch.downloadUrl) {
+            const a = document.createElement('a');
+            a.className = 'att-lib-mini-link';
+            a.href = ch.downloadUrl;
+            a.setAttribute('download', '');
+            a.textContent = 'Download PDF';
+            links.append(a);
+          } else if (ch.pdfUrl && ch.summaryUrl) {
             const a = document.createElement('a');
             a.className = 'att-lib-mini-link';
             a.href = ch.pdfUrl;
@@ -7833,7 +7897,7 @@
       card.append(classNote);
     }
     const tipBox = el('div', 'att-lib-tip');
-    tipBox.append(el('b', '', activeItem.label + ' Exam Strategy: '), document.createTextNode(tipText));
+    tipBox.append(el('b', '', activeItem.label + (isFoundation ? ' Foundation Habit: ' : ' Exam Strategy: ')), document.createTextNode(tipText));
     card.append(tipBox);
 
     if (!activeHasDownloads && Boolean(portalData && portalData.scopedStudent)) {
@@ -8105,10 +8169,14 @@
     strip.append(c1, c2, c3);
     container.append(strip);
 
-    // 1B. Personalized Weekly Focus & Missed-Class Recovery Card (Screen Only — Zero Print Impact!)
-    try {
-      renderStudentWeeklyFocusCard(container, cObj, stu, dailyOnly, stuSubjects, batchRecords, stuMarks);
-    } catch (e) {}
+    const isFoundationMode = isFoundationStudentProfile(cObj, stu);
+
+    // 1B. Personalized Weekly Focus Card (Board/Senior classes only — omitted in Clean Foundation Mode for ICSE 7–9!)
+    if (!isFoundationMode) {
+      try {
+        renderStudentWeeklyFocusCard(container, cObj, stu, dailyOnly, stuSubjects, batchRecords, stuMarks);
+      } catch (e) {}
+    }
 
     // 2. Clean Flat Subject-Wise Attendance Rows (omitted for 1-to-1 daily-only)
     if (!dailyOnly) {
@@ -8165,6 +8233,13 @@
 
     // 3. Unified Flat Test Marks Card (Visible Right Near the Top — No 4-Page Scroll!)
     renderStudentFlatMarksCard(container, cObj, stu, dailyOnly, stuMarks);
+
+    // In Clean Foundation Mode (ICSE Classes 7, 8 & 9), surface Core Basics right below Marks for immediate uncluttered access!
+    if (isFoundationMode) {
+      try {
+        renderStudentStudyLibraryCard(container, cObj, stu, dailyOnly);
+      } catch (e) {}
+    }
 
     // 4. Compact Filterable Attendance Log (Recent 8 by Default on Screen + "Absent Only" Filter!)
     const dateCard = el('div', 'att-card');
@@ -8310,10 +8385,12 @@
     }
     container.append(dateCard);
 
-    // 4B. Personalized My Study Library Card (Screen Only — Scoped Strictly to Student's Board, Class & Subjects!)
-    try {
-      renderStudentStudyLibraryCard(container, cObj, stu, dailyOnly);
-    } catch (e) {}
+    // 4B. Personalized My Study Library Card (Board/Senior classes stay below Attendance Log; Foundation rendered above)
+    if (!isFoundationMode) {
+      try {
+        renderStudentStudyLibraryCard(container, cObj, stu, dailyOnly);
+      } catch (e) {}
+    }
 
     // 5. Simple & Creative Parent / Student Feedback & Note Card (Screen Only — Hidden on Print!)
     renderStudentFeedbackCard(container, cObj, stu);
@@ -8345,11 +8422,12 @@
     const allTeachers = getTeachers();
     const tWrap = el('div', 'att-table-wrap');
     const tbl = el('table', 'att-table');
+    const hasDailyRealSub = dailyOnly && stuMarks.some(m => m.subject && !isDailyOnlySubjectName(m.subject));
     const thead = el('thead');
     const hr = el('tr');
     hr.append(
       el('th', 'col-left', 'Test'),
-      el('th', 'col-left', dailyOnly ? 'Faculty' : 'Subject'),
+      el('th', 'col-left', dailyOnly ? (hasDailyRealSub ? 'Subject / Tutor' : 'Faculty') : 'Subject'),
       el('th', 'col-left', 'Date'),
       el('th', '', 'Marks'),
       el('th', 'col-left', 'Remarks')
@@ -8365,7 +8443,9 @@
       let subOrFaculty = m.subject || '—';
       if (dailyOnly) {
         const tObj = m.teacherId ? allTeachers.find(t => t.id === m.teacherId) : null;
-        subOrFaculty = tObj ? normalizeHonorific(tObj.name) : '1-to-1 Tuition';
+        const realSub = (m.subject && !isDailyOnlySubjectName(m.subject)) ? m.subject : '';
+        const facName = tObj ? normalizeHonorific(tObj.name) : '';
+        subOrFaculty = [realSub, facName].filter(Boolean).join(' \u00b7 ') || '1-to-1 Tuition';
       }
 
       const dtTd = el('td', 'col-left');

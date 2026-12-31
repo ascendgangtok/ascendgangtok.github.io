@@ -581,6 +581,8 @@
 .att-lib-search{width:100%;height:40px;padding:0 12px;border:1px solid #cfd4dc;border-radius:8px;font-size:14px;color:#111827;background:#fff;margin-bottom:10px}
 .att-lib-ch-list{display:flex;flex-direction:column;gap:7px}
 .att-lib-ch-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 12px;border:1px solid #e5e8ef;border-radius:9px;background:#fcfcfd;flex-wrap:wrap}
+.att-lib-ch-row.is-primary-basics{background:linear-gradient(180deg,#fffafa 0%,#fff 100%);border:1.5px solid #f3c6c9;padding:11px 13px}
+.att-lib-ch-row.is-primary-basics .att-lib-ch-num{background:#ef1c24;color:#fff}
 .att-lib-ch-info{display:flex;align-items:baseline;gap:8px;min-width:0;flex:1 1 200px}
 .att-lib-ch-num{font-size:12px;font-weight:700;color:#be123c;background:#fff1f2;padding:2px 7px;border-radius:5px;white-space:nowrap}
 .att-lib-ch-title{font-size:14.5px;font-weight:600;color:#111827}

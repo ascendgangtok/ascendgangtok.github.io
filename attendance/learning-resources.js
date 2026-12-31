@@ -517,68 +517,106 @@ window.ASCEND_LEARNING_CATALOG = (() => {
           chapters: []
         }
       }
-    },
+    }
+  };
 
-    'icse-8': {
-      label: 'ICSE Class 8',
+  function buildIcseFoundationEntry(label, grade) {
+    return {
+      label: label,
       board: 'ICSE',
-      grade: '8',
+      grade: grade,
+      isFoundation: true,
       subjects: {
         mathematics: {
           title: 'Mathematics',
-          hubLinks: [
-            {label: 'ICSE Class 8 Maths Notes', url: '../notes.html#icse-8', primary: true},
-            {label: 'Question Papers & Solutions', url: '../question-papers.html#icse-8'},
-            {label: 'Interactive Maths Quizzes', url: '../quizzes.html#icse'}
-          ],
-          studyTip: 'Master identities, exponents, and step-by-step working early for smooth ICSE Class 9 & 10 preparation.',
+          hubLinks: [],
+          studyTip: 'Master sign rules, fractions, exponents, and the 5 standard algebraic identities on paper — they make every higher chapter effortless.',
           chapters: [
-            pdfCh('../assets/notes-pdf/icse/class-8/mathematics/ch01-rational-numbers.pdf', 'Ch 1', 'Rational Numbers', ['rational number']),
-            pdfCh('../assets/notes-pdf/icse/class-8/mathematics/ch02-exponents-and-powers.pdf', 'Ch 2', 'Exponents and Powers', ['exponent', 'power', 'laws of exponents']),
-            pdfCh('../assets/notes-pdf/icse/class-8/mathematics/ch03-squares-and-square-roots.pdf', 'Ch 3', 'Squares and Square Roots', ['square root', 'perfect square']),
-            pdfCh('../assets/notes-pdf/icse/class-8/mathematics/ch04-cubes-and-cube-roots.pdf', 'Ch 4', 'Cubes and Cube Roots', ['cube root', 'perfect cube'])
+            pdfCh('../assets/notes-pdf/icse/foundation/essential-basics-of-mathematics.pdf', 'Core Guide', 'Essential Basics of Mathematics (Signs, Fractions, Exponents, Algebra & Geometry)', ['sign', 'fraction', 'bodmas', 'exponent', 'algebra', 'linear equation', 'percentage', 'geometry', 'basics'], {
+              isPrimaryBasics: true,
+              notesLabel: 'Open Basics PDF',
+              downloadUrl: '../assets/notes-pdf/icse/foundation/essential-basics-of-mathematics.pdf'
+            }),
+            pdfCh('../assets/notes-pdf/icse/class-8/mathematics/ch01-rational-numbers.pdf', 'Topic 1', 'Rational Numbers & Fractions', ['rational number', 'number line', 'reciprocal'], {
+              notesLabel: 'Notes PDF',
+              practiceUrl: '../assets/question-papers/icse/class-8/mathematics/numbers-squares-and-exponents-test.pdf',
+              practiceLabel: 'Practice Sheet',
+              keyUrl: '../assets/question-papers/icse/class-8/mathematics/numbers-squares-and-exponents-solutions.pdf'
+            }),
+            pdfCh('../assets/notes-pdf/icse/class-8/mathematics/ch02-exponents-and-powers.pdf', 'Topic 2', 'Exponents and Powers', ['exponent', 'power', 'laws of exponents'], {
+              notesLabel: 'Notes PDF'
+            }),
+            pdfCh('../assets/notes-pdf/icse/class-8/mathematics/ch03-squares-and-square-roots.pdf', 'Topic 3', 'Squares, Cubes & Roots', ['square root', 'cube root', 'perfect square'], {
+              notesLabel: 'Squares PDF',
+              practiceUrl: '../assets/notes-pdf/icse/class-8/mathematics/ch04-cubes-and-cube-roots.pdf',
+              practiceLabel: 'Cubes PDF'
+            }),
+            pdfCh('../assets/question-papers/icse/class-8/mathematics/identities.pdf', 'Topic 4', 'Algebraic Identities (Sheet, Solutions & 25-Q Quiz)', ['identity', 'identities', 'factorisation', 'expansion'], {
+              notesLabel: 'Practice Sheet',
+              keyUrl: '../assets/question-papers/icse/class-8/mathematics/identities-and-probability-solved.pdf',
+              quizUrl: '../assets/quizzes/icse/class-8/mathematics/identities.html'
+            })
           ]
         },
         physics: {
           title: 'Physics',
-          hubLinks: [
-            {label: 'ICSE Class 8 Physics Notes', url: '../notes.html#icse-8', primary: true},
-            {label: 'Light & Heat Tests + Solutions', url: '../question-papers.html#icse-8'},
-            {label: 'Interactive Physics Quizzes', url: '../quizzes.html#icse'}
-          ],
-          studyTip: 'Review ray diagrams, SI units, and short conceptual reasoning questions weekly.',
+          hubLinks: [],
+          studyTip: 'Always convert given values into SI units first, write the formula cleanly, and include the unit on your final answer.',
           chapters: [
-            pdfCh('../assets/notes-pdf/icse/class-8/physics/ch01-matter.pdf', 'Ch 1', 'Matter', ['kinetic theory', 'states of matter']),
-            pdfCh('../assets/notes-pdf/icse/class-8/physics/ch02-physical-quantities-and-measurement.pdf', 'Ch 2', 'Physical Quantities and Measurement', ['density', 'relative density', 'eureka']),
-            pdfCh('../assets/notes-pdf/icse/class-8/physics/ch03-force-and-pressure.pdf', 'Ch 3', 'Force and Pressure', ['pressure', 'moment of force', 'atmospheric pressure']),
-            pdfCh('../assets/notes-pdf/icse/class-8/physics/ch04-energy.pdf', 'Ch 4', 'Energy', ['kinetic energy', 'potential energy', 'power'])
+            pdfCh('../assets/notes-pdf/icse/foundation/essential-basics-of-physics.pdf', 'Core Guide', 'Essential Basics of Physics (SI Units, Conversions, Motion, Force, Energy & Light)', ['unit', 'conversion', 'density', 'motion', 'force', 'pressure', 'energy', 'heat', 'light', 'circuit', 'basics'], {
+              isPrimaryBasics: true,
+              notesLabel: 'Open Basics PDF',
+              downloadUrl: '../assets/notes-pdf/icse/foundation/essential-basics-of-physics.pdf'
+            }),
+            pdfCh('../assets/notes-pdf/icse/class-8/physics/ch02-physical-quantities-and-measurement.pdf', 'Topic 1', 'Physical Quantities, Units & Density', ['physical quantities', 'measurement', 'density', 'relative density'], {
+              notesLabel: 'Notes PDF'
+            }),
+            pdfCh('../assets/notes-pdf/icse/class-8/physics/ch03-force-and-pressure.pdf', 'Topic 2', 'Force, Moment of Force & Pressure', ['force', 'pressure', 'moment', 'torque', 'pascal'], {
+              notesLabel: 'Notes PDF'
+            }),
+            pdfCh('../assets/notes-pdf/icse/class-8/physics/ch04-energy.pdf', 'Topic 3', 'Work, Energy & Power Basics', ['work', 'kinetic energy', 'potential energy', 'power'], {
+              notesLabel: 'Notes PDF'
+            }),
+            pdfCh('../assets/notes-pdf/icse/class-8/physics/ch01-matter.pdf', 'Topic 4', 'Matter & Kinetic Theory', ['matter', 'kinetic theory', 'states of matter'], {
+              notesLabel: 'Notes PDF'
+            }),
+            pdfCh('../assets/question-papers/icse/class-8/physics/light-and-heat-transfer-test.pdf', 'Topic 5', 'Light & Heat Transfer (Test, Key & 25-Q Quizzes)', ['light', 'reflection', 'heat transfer', 'conduction', 'convection', 'radiation'], {
+              notesLabel: 'Practice Test',
+              keyUrl: '../assets/question-papers/icse/class-8/physics/light-and-heat-transfer-solutions.pdf',
+              quizUrl: '../assets/quizzes/icse/class-8/physics/light.html',
+              practiceUrl: '../assets/quizzes/icse/class-8/physics/heat-transfer.html',
+              practiceLabel: 'Heat Quiz'
+            })
           ]
         },
         chemistry: {
           title: 'Chemistry',
-          hubLinks: [
-            {label: 'ICSE Class 8 Chemistry Papers', url: '../question-papers.html#icse-8', primary: true},
-            {label: 'Interactive Chemistry Quizzes', url: '../quizzes.html#icse'}
-          ],
-          studyTip: 'Practise valencies, chemical formulae, and balanced equations regularly.',
-          chapters: []
-        },
-        biology: {
-          title: 'Biology',
-          hubLinks: [
-            {label: 'ICSE Class 8 Biology Notes & Papers', url: '../notes.html#icse-8', primary: true},
-            {label: 'Control & Coordination Quiz', url: '../assets/quizzes/icse/class-8/biology/control-and-coordination.html'}
-          ],
-          studyTip: 'Pair neat labelled diagrams with concise point-wise definitions.',
+          hubLinks: [],
+          studyTip: 'Practise the first 20 elements, radical valencies, criss-cross chemical formulae, and equation balancing for 10 minutes daily.',
           chapters: [
-            pdfCh('../assets/notes-pdf/icse/class-8/biology/01-human-body-systems.pdf', 'Ch 1', 'Human Body Systems', ['circulatory', 'nervous system', 'endocrine']),
-            pdfCh('../assets/notes-pdf/icse/class-8/biology/02-health-and-hygiene.pdf', 'Ch 2', 'Health and Hygiene', ['disease', 'vaccination', 'first aid', 'hygiene']),
-            pdfCh('../assets/notes-pdf/icse/class-8/biology/03-ecosystems.pdf', 'Ch 3', 'Ecosystems', ['ecosystem', 'food web', 'biotic', 'abiotic'])
+            pdfCh('../assets/notes-pdf/icse/foundation/essential-basics-of-chemistry.pdf', 'Core Guide', 'Essential Basics of Chemistry (Atoms 1–20, Valency, Radicals, Formulae & Balancing)', ['atom', 'valency', 'radical', 'formula', 'criss-cross', 'balancing', 'acid', 'base', 'indicator', 'gas test', 'basics'], {
+              isPrimaryBasics: true,
+              notesLabel: 'Open Basics PDF',
+              downloadUrl: '../assets/notes-pdf/icse/foundation/essential-basics-of-chemistry.pdf'
+            }),
+            pdfCh('../assets/question-papers/icse/class-8/chemistry/language-of-chemistry.pdf', 'Topic 1', 'Language of Chemistry: Symbols, Valency & Formulae', ['language of chemistry', 'symbol', 'valency', 'radical', 'chemical formula'], {
+              notesLabel: 'Practice Sheet',
+              quizUrl: '../assets/quizzes/icse/class-8/chemistry/language-of-chemistry.html'
+            }),
+            pdfCh('../assets/question-papers/icse/class-8/chemistry/chemical-reactions-and-equations.pdf', 'Topic 2', 'Chemical Reactions & Balancing Equations', ['chemical reaction', 'balancing', 'combination', 'decomposition', 'displacement', 'oxide'], {
+              notesLabel: 'Practice Sheet',
+              quizUrl: '../assets/quizzes/icse/class-8/chemistry/chemical-reactions-and-equations.html'
+            })
           ]
         }
       }
-    }
-  };
+    };
+  }
+
+  CATALOG['icse-7'] = buildIcseFoundationEntry('ICSE Class 7', '7');
+  CATALOG['icse-8'] = buildIcseFoundationEntry('ICSE Class 8', '8');
+  CATALOG['icse-9'] = buildIcseFoundationEntry('ICSE Class 9', '9');
+  CATALOG['icse-foundation'] = buildIcseFoundationEntry('ICSE Classes 7–9 Foundation', '7-9');
 
   function normalizeSubjectKey(raw) {
     const s = String(raw || '').toLowerCase().trim();
@@ -617,9 +655,10 @@ window.ASCEND_LEARNING_CATALOG = (() => {
     if (/\b11\b|\bxi\b/.test(hay)) return '';
     if (/\b12\b|\bxii\b/.test(hay)) return isIcse ? '' : 'cbse-12';
     if (/\b10\b|\bx\b/.test(hay)) return isIcse ? 'icse-10' : 'cbse-10';
-    if (/\b9\b|\bix\b/.test(hay)) return isIcse ? '' : 'cbse-9';
+    if (/\b9\b|\bix\b/.test(hay)) return isIcse ? 'icse-9' : 'cbse-9';
     if (/\b8\b|\bviii\b/.test(hay)) return isIcse ? 'icse-8' : 'cbse-8';
-    if (/\b7\b|\bvii\b|\b6\b|\bvi\b/.test(hay)) return isIcse ? '' : 'cbse-8';
+    if (/\b7\b|\bvii\b|\b6\b|\bvi\b/.test(hay)) return isIcse ? 'icse-7' : 'cbse-8';
+    if (isIcse && /\bfoundation\b|\bbasics\b/.test(hay)) return 'icse-foundation';
     return '';
   }
 
