@@ -295,6 +295,7 @@
   let tClass = '';
   let tSubject = '';
   let tAbsentSet = new Set();
+  let tSkippedSet = new Set();
   let tHasSavedRecord = false;
   let tAttDirty = false;
   const tMkState = {
@@ -515,6 +516,9 @@
   const DAILY_ATT_SUBJECT = 'Daily Attendance';
   const ONE_TO_ONE_CLASS_NAME = 'One-to-One Tuition · 1-to-1 Course';
   const UNASSIGNED_CLASS_NAME = 'Unassigned Students · Pending Assignment';
+  const UNIFIED_ICSE10_1TO1_NAME = 'ICSE Class 10 · One-to-One Tuition';
+  const JENIFER_LEGACY_1TO1_NAME = 'Jenifer ICSE 10 · 1-to-1 Course';
+  const ICSE10_WCC_LEGACY_NAME = 'ICSE Class 10 · Winter Crash Course';
 
   function isDailyOnlySubjectName(sub) {
     return /^daily(\s+attendance)?$/i.test(String(sub || '').trim());
@@ -2278,7 +2282,394 @@
   // -------------------------------------------------------------------------
   // State Hydration
   // -------------------------------------------------------------------------
-  function applyPortalData(data, initial) {
+  // Zero-Loss Non-Destructive Unified ICSE Class 10 One-to-One Batch Adapter
+  // -------------------------------------------------------------------------
+  // Groups Bhavika, Jenifer Gayen (deduplicating S0042 + S0049), and Sayamee Rai
+  // into ONE single One-to-One batch frame ("ICSE Class 10 · One-to-One Tuition")
+  // without mutating or disturbing a single mark, attendance log, teacher assignment,
+  // mobile number, or 4-digit PIN in Google Apps Script storage.
+  function isIcse10OneToOneCandidate(stu, cls) {
+    if (!stu || !cls) return false;
+    const cName = String(cls.name || '').trim();
+    const sName = String(stu.name || '').trim();
+    const grd = String(stu.gradeLabel || '').trim();
+    if (cName === UNIFIED_ICSE10_1TO1_NAME || cName === JENIFER_LEGACY_1TO1_NAME) return true;
+    if (/^(?:bhavika\b|jenif+er\b|jenifa\b|sayamee\b|siami\b)/i.test(sName)) {
+      if (cName === ONE_TO_ONE_CLASS_NAME || cName === ICSE10_WCC_LEGACY_NAME || /one-to-one|1-to-1|icse\s*class\s*10/i.test(cName)) {
+        return true;
+      }
+    }
+    if (cName === ONE_TO_ONE_CLASS_NAME && /icse/i.test(grd) && /\b10\b/.test(grd)) {
+      return true;
+    }
+    return false;
+  }
+
+  function findRawRecord(date, rawClassName, rawSubject) {
+    const list = (portalData && (portalData._rawRecords || portalData.records)) || [];
+    return list.find(r => r.date === date && r.className === rawClassName && r.subject === rawSubject) || null;
+  }
+
+  function resolveSayameeBackendSubject(stu, me, chosenTeacherObj) {
+    const bt = stu && stu._backendTarget;
+    if (!bt) return DAILY_ATT_SUBJECT;
+    if (bt.className !== ICSE10_WCC_LEGACY_NAME) return bt.subject || DAILY_ATT_SUBJECT;
+    const rawSubs = Array.isArray(bt.rawSubjects) && bt.rawSubjects.length ? bt.rawSubjects : ['Geography', 'History', 'Hindi'];
+    if (me && rawSubs.length === 1) return rawSubs[0];
+    const tObj = me || chosenTeacherObj;
+    if (tObj && Array.isArray(stu.studentTeachers)) {
+      const hit = stu.studentTeachers.find(st => st.teacherId === tObj.id);
+      if (hit && hit.subjects) {
+        const matched = rawSubs.find(sub => hit.subjects.toLowerCase().indexOf(sub.toLowerCase()) !== -1);
+        if (matched) return matched;
+      }
+    }
+    if (tObj && Array.isArray(tObj.assignments)) {
+      const aHit = tObj.assignments.find(a => a.classMatch === ICSE10_WCC_LEGACY_NAME && rawSubs.indexOf(a.subject) !== -1);
+      if (aHit) return aHit.subject;
+    }
+    return bt.subject || rawSubs[0] || 'Geography';
+  }
+
+  function unifyIcse10OneToOnePortalData(data) {
+    if (!data || !Array.isArray(data.classes)) return data;
+    // Avoid double-wrapping if already unified
+    if (data._icse10UnifiedApplied) return data;
+
+    const rawClasses = data.classes;
+    const rawRecords = Array.isArray(data.records) ? data.records : [];
+    const rawMarks = Array.isArray(data.marks) ? data.marks : [];
+    const rawTA = Array.isArray(data.teacherAttendance) ? data.teacherAttendance : null;
+
+    const gathered = [];
+    const nextClasses = [];
+    const absorbedClassNames = new Set();
+
+    rawClasses.forEach(c => {
+      const matched = [];
+      const kept = [];
+      (c.students || []).forEach(s => {
+        if (isIcse10OneToOneCandidate(s, c)) matched.push({stu: s, cls: c});
+        else kept.push(s);
+      });
+      if (!matched.length) {
+        nextClasses.push(c);
+        return;
+      }
+      matched.forEach(x => gathered.push(x));
+      if (kept.length > 0) {
+        const actSubs = (c.subjects || []).filter(sub => kept.some(s => (s.subjects || []).indexOf(sub) !== -1));
+        nextClasses.push(Object.assign({}, c, {
+          students: kept,
+          subjects: data.role === 'admin' ? c.subjects : (actSubs.length ? actSubs : c.subjects)
+        }));
+      } else {
+        absorbedClassNames.add(c.name);
+      }
+    });
+
+    if (!gathered.length) {
+      data._rawClasses = rawClasses;
+      data._rawRecords = rawRecords;
+      data._rawMarks = rawMarks;
+      data._icse10UnifiedApplied = true;
+      return data;
+    }
+
+    // Group duplicate Jenifer Gayen entries (e.g. S0049 in "Jenifer ICSE 10 · 1-to-1 Course" + S0042 in "One-to-One Tuition · 1-to-1 Course")
+    const jenEntries = [];
+    const otherEntries = [];
+    gathered.forEach(entry => {
+      if (/^(?:jenif+er|jenifa)\b/i.test(String(entry.stu.name || '').trim())) jenEntries.push(entry);
+      else otherEntries.push(entry);
+    });
+
+    const unifiedStudents = [];
+    const stuIdRemap = new Map(); // rawStudentId -> canonicalStudentId
+
+    // 1. Build non-Jenifer students (Bhavika, Sayamee Rai, etc.)
+    otherEntries.forEach(({stu, cls}) => {
+      const rawSubs = Array.isArray(stu.subjects) && stu.subjects.length ? stu.subjects.slice() : [DAILY_ATT_SUBJECT];
+      const realSubs = rawSubs.filter(sub => !isDailyOnlySubjectName(sub));
+      const opted = String(stu.optedSubjects || '').trim() || (realSubs.length ? realSubs.join(', ') : '');
+      const primarySub = realSubs.length ? realSubs[0] : (rawSubs[0] || DAILY_ATT_SUBJECT);
+
+      // Build exact personal attendance records from this student's own backend class & subjects!
+      const personalRecs = rawRecords
+        .filter(r => r.className === cls.name && rawSubs.indexOf(r.subject) !== -1)
+        .map(r => {
+          const isRealSub = r.subject && !isDailyOnlySubjectName(r.subject);
+          const cleanNote = String(r.note || '').trim();
+          const displayNote = (isRealSub && cleanNote.toLowerCase().indexOf(r.subject.toLowerCase()) === -1)
+            ? (r.subject + ' \u00b7 ' + (cleanNote || 'Class held'))
+            : cleanNote;
+          return Object.assign({}, r, {
+            _rawClassName: r.className,
+            _rawSubject: r.subject,
+            className: UNIFIED_ICSE10_1TO1_NAME,
+            subject: DAILY_ATT_SUBJECT,
+            note: displayNote
+          });
+        });
+
+      stuIdRemap.set(stu.id, stu.id);
+      unifiedStudents.push(Object.assign({}, stu, {
+        gradeLabel: 'ICSE Class 10',
+        optedSubjects: opted,
+        subjects: [DAILY_ATT_SUBJECT],
+        _isUnified1to1: true,
+        _aliasIds: [stu.id],
+        _personalRecords: personalRecs,
+        _backendTarget: {
+          studentId: stu.id,
+          className: cls.name,
+          subject: primarySub,
+          rawSubjects: rawSubs
+        }
+      }));
+    });
+
+    // 2. Build single deduplicated Jenifer Gayen record (preserving all marks, attendance, teachers, ID No., phones & PIN!)
+    if (jenEntries.length > 0) {
+      const dedicated = jenEntries.find(e => e.cls.name === JENIFER_LEGACY_1TO1_NAME) || null;
+      const shared = jenEntries.find(e => e.cls.name !== JENIFER_LEGACY_1TO1_NAME) || null;
+      const pri = dedicated || shared || jenEntries[0];
+      const sec = (dedicated && shared) ? shared : null;
+
+      const canonicalId = pri.stu.id;
+      const aliasIds = [];
+      jenEntries.forEach(e => {
+        if (aliasIds.indexOf(e.stu.id) === -1) aliasIds.push(e.stu.id);
+        stuIdRemap.set(e.stu.id, canonicalId);
+      });
+
+      // Merge assigned teachers cleanly (preferring dedicated S0049 teachers Mani Sir + Pratik Sir)
+      const mergedTeachers = [];
+      const seenTids = new Set();
+      [pri, sec].concat(jenEntries).filter(Boolean).forEach(e => {
+        (e.stu.studentTeachers || []).forEach(st => {
+          if (!st || !st.teacherId || seenTids.has(st.teacherId)) return;
+          seenTids.add(st.teacherId);
+          mergedTeachers.push(Object.assign({}, st, {
+            subjects: String(st.subjects || '').replace(/\s*,\s*/g, ', ').trim()
+          }));
+        });
+      });
+
+      // Merge phones & select active PIN / inviteToken (prefer whichever record already has registered phones, else S0042 ASC-26-IND02)
+      const mergedPhones = parsePhoneList(
+        jenEntries.reduce((acc, e) => acc.concat(Array.isArray(e.stu.phones) ? e.stu.phones : []), [])
+      );
+      const credSource = jenEntries.find(e => Array.isArray(e.stu.phones) && e.stu.phones.length > 0)
+        || (sec && sec.stu.idNo ? sec : pri);
+
+      // Build Jenifer's exact personal attendance records without double-counting dates or absorbing Bhavika-only days!
+      const dedicatedRecs = rawRecords.filter(r => r.className === JENIFER_LEGACY_1TO1_NAME);
+      const dedicatedDates = new Set(dedicatedRecs.map(r => r.date));
+      const sharedClassNames = new Set(jenEntries.filter(e => e.cls.name !== JENIFER_LEGACY_1TO1_NAME).map(e => e.cls.name));
+      const sharedIds = new Set(jenEntries.filter(e => e.cls.name !== JENIFER_LEGACY_1TO1_NAME).map(e => e.stu.id));
+
+      const extraSharedRecs = rawRecords.filter(r => {
+        if (!sharedClassNames.has(r.className) || dedicatedDates.has(r.date)) return false;
+        // If scoped student login sent only S0042's class, keep those records; otherwise filter to Pratik Sir / explicit S0042 absence
+        if (data.scopedStudent && !dedicatedRecs.length) return true;
+        if ((r.absentIds || []).some(id => sharedIds.has(id))) return true;
+        if (r.teacherId === 'T11' || /pratik/i.test(String(r.note || ''))) return true;
+        return false;
+      });
+
+      const jenPersonalRecs = dedicatedRecs.concat(extraSharedRecs)
+        .map(r => {
+          const isAbs = (r.absentIds || []).some(id => aliasIds.indexOf(id) !== -1);
+          return Object.assign({}, r, {
+            _rawClassName: r.className,
+            _rawSubject: r.subject,
+            className: UNIFIED_ICSE10_1TO1_NAME,
+            subject: DAILY_ATT_SUBJECT,
+            absentIds: isAbs ? [canonicalId] : []
+          });
+        })
+        .sort((a, b) => a.date.localeCompare(b.date));
+
+      const myAssigned = jenEntries.map(e => String(e.stu.myAssignedSubjects || '').trim()).find(Boolean) || '';
+      const mergedIdNo = jenEntries.map(e => String(e.stu.idNo || '').trim()).find(Boolean) || '';
+      const mergedOpted = jenEntries.map(e => String(e.stu.optedSubjects || '').trim()).find(Boolean)
+        || 'Physics, Chemistry, Mathematics, Biology';
+
+      const unifiedJen = Object.assign({}, pri.stu, {
+        id: canonicalId,
+        idNo: mergedIdNo,
+        name: 'Jenifer Gayen',
+        gradeLabel: 'ICSE Class 10',
+        optedSubjects: mergedOpted,
+        subjects: [DAILY_ATT_SUBJECT],
+        studentTeachers: mergedTeachers,
+        myAssignedSubjects: myAssigned,
+        _isUnified1to1: true,
+        _aliasIds: aliasIds,
+        _personalRecords: jenPersonalRecs,
+        _backendTarget: {
+          studentId: pri.stu.id,
+          className: pri.cls.name,
+          subject: (pri.stu.subjects && pri.stu.subjects[0]) || DAILY_ATT_SUBJECT,
+          rawSubjects: Array.isArray(pri.stu.subjects) && pri.stu.subjects.length ? pri.stu.subjects.slice() : [DAILY_ATT_SUBJECT]
+        },
+        _secondaryBackend: sec ? {
+          studentId: sec.stu.id,
+          className: sec.cls.name,
+          subject: (sec.stu.subjects && sec.stu.subjects[0]) || DAILY_ATT_SUBJECT,
+          rawSubjects: Array.isArray(sec.stu.subjects) && sec.stu.subjects.length ? sec.stu.subjects.slice() : [DAILY_ATT_SUBJECT]
+        } : null
+      });
+      if (data.role === 'admin') {
+        unifiedJen.phones = mergedPhones;
+        if (credSource && credSource.stu) {
+          unifiedJen.pin = credSource.stu.pin || pri.stu.pin || '';
+          unifiedJen.inviteToken = credSource.stu.inviteToken || pri.stu.inviteToken || '';
+        }
+      }
+      unifiedStudents.push(unifiedJen);
+    }
+
+    // Order cleanly: Bhavika, Jenifer Gayen, Sayamee Rai, then any additional ICSE 10 1-to-1 students
+    function rankStu(s) {
+      const nm = String(s.name || '').trim().toLowerCase();
+      if (nm.indexOf('bhavika') === 0) return 1;
+      if (nm.indexOf('jenif') === 0) return 2;
+      if (nm.indexOf('sayamee') === 0 || nm.indexOf('siami') === 0) return 3;
+      return 10;
+    }
+    unifiedStudents.sort((a, b) => rankStu(a) - rankStu(b) || a.name.localeCompare(b.name));
+
+    const unifiedClassObj = {
+      name: UNIFIED_ICSE10_1TO1_NAME,
+      classGroup: 'ICSE Class 10',
+      batchName: 'One-to-One Tuition',
+      programme: 'One-to-One',
+      unassignedPool: false,
+      startDate: '',
+      endDate: '',
+      allSubjects: [DAILY_ATT_SUBJECT],
+      subjects: [DAILY_ATT_SUBJECT],
+      students: unifiedStudents,
+      _isUnifiedIcse10OneToOne: true
+    };
+
+    // Place unified One-to-One batch right where the first 1-to-1 / ICSE 10 batch stood
+    const insertIdx = Math.min(3, nextClasses.length);
+    nextClasses.splice(insertIdx, 0, unifiedClassObj);
+
+    // Remap marks for unified students while preserving _rawClassName, _rawSubject, _rawStudentId & _displaySubject!
+    const nextMarks = rawMarks.map(m => {
+      if (!stuIdRemap.has(m.studentId)) return m;
+      const canonId = stuIdRemap.get(m.studentId);
+      const canonStu = unifiedStudents.find(s => s.id === canonId);
+      const realSub = (m.subject && !isDailyOnlySubjectName(m.subject)) ? m.subject : '';
+      return Object.assign({}, m, {
+        _rawClassName: m.className,
+        _rawSubject: m.subject,
+        _rawStudentId: m.studentId,
+        _displaySubject: realSub,
+        className: UNIFIED_ICSE10_1TO1_NAME,
+        subject: DAILY_ATT_SUBJECT,
+        studentId: canonId,
+        studentName: canonStu ? canonStu.name : m.studentName
+      });
+    });
+
+    // Remap feedback items for unified students if present
+    const nextFeedbacks = Array.isArray(data.feedbacks)
+      ? data.feedbacks.map(f => stuIdRemap.has(f.studentId)
+          ? Object.assign({}, f, {studentId: stuIdRemap.get(f.studentId), className: UNIFIED_ICSE10_1TO1_NAME})
+          : f)
+      : data.feedbacks;
+
+    // Remap teacherAttendance display rows for absorbed 1-to-1 ICSE 10 classes while keeping _rawClassName & _rawSubject!
+    const nextTA = rawTA
+      ? rawTA.map(ta => {
+          if (!absorbedClassNames.has(ta.className)) return ta;
+          let detail = ta.subjectDetail || '';
+          if (!detail && ta.className === ICSE10_WCC_LEGACY_NAME && ta.subject && !isDailyOnlySubjectName(ta.subject)) {
+            detail = 'Sayamee Rai (' + ta.subject + ')';
+          }
+          return Object.assign({}, ta, {
+            _rawClassName: ta.className,
+            _rawSubject: ta.subject,
+            className: UNIFIED_ICSE10_1TO1_NAME,
+            subject: DAILY_ATT_SUBJECT,
+            subjectDetail: detail
+          });
+        })
+      : rawTA;
+
+    // Build combined date-wise summary records on UNIFIED_ICSE10_1TO1_NAME for quick calendar helpers
+    const allDatesMap = new Map();
+    unifiedStudents.forEach(stu => {
+      (stu._personalRecords || []).forEach(r => {
+        if (!allDatesMap.has(r.date)) {
+          allDatesMap.set(r.date, {
+            date: r.date,
+            className: UNIFIED_ICSE10_1TO1_NAME,
+            subject: DAILY_ATT_SUBJECT,
+            absentIds: [],
+            presentIds: [],
+            notes: []
+          });
+        }
+        const bucket = allDatesMap.get(r.date);
+        if ((r.absentIds || []).indexOf(stu.id) !== -1) {
+          if (bucket.absentIds.indexOf(stu.id) === -1) bucket.absentIds.push(stu.id);
+        } else {
+          if (bucket.presentIds.indexOf(stu.id) === -1) bucket.presentIds.push(stu.id);
+        }
+        if (r.note && bucket.notes.indexOf(r.note) === -1) bucket.notes.push(r.note);
+      });
+    });
+    const unifiedDateRecords = Array.from(allDatesMap.values())
+      .sort((a, b) => a.date.localeCompare(b.date))
+      .map(b => ({
+        date: b.date,
+        className: UNIFIED_ICSE10_1TO1_NAME,
+        subject: DAILY_ATT_SUBJECT,
+        absentIds: b.absentIds,
+        _presentIds: b.presentIds,
+        note: b.notes.join(' \u00b7 ')
+      }));
+
+    const keptRecords = rawRecords.filter(r => !absorbedClassNames.has(r.className)).concat(unifiedDateRecords);
+
+    // Deduplicate activeStudents on private student login if both S0042 and S0049 matched
+    let nextActiveStudents = data.activeStudents;
+    if (Array.isArray(data.activeStudents)) {
+      const seenCanon = new Set();
+      nextActiveStudents = [];
+      data.activeStudents.forEach(as => {
+        const cid = stuIdRemap.get(as.id) || as.id;
+        if (seenCanon.has(cid)) return;
+        seenCanon.add(cid);
+        const hitStu = unifiedStudents.find(u => u.id === cid);
+        nextActiveStudents.push(hitStu
+          ? {id: cid, idNo: hitStu.idNo || as.idNo || '', name: hitStu.name, className: UNIFIED_ICSE10_1TO1_NAME}
+          : as);
+      });
+    }
+
+    return Object.assign({}, data, {
+      classes: nextClasses,
+      records: keptRecords,
+      marks: nextMarks,
+      feedbacks: nextFeedbacks,
+      teacherAttendance: nextTA,
+      activeStudents: nextActiveStudents,
+      _rawClasses: rawClasses,
+      _rawRecords: rawRecords,
+      _rawMarks: rawMarks,
+      _icse10UnifiedApplied: true
+    });
+  }
+
+  function applyPortalData(rawData, initial) {
+    const data = unifyIcse10OneToOnePortalData(rawData);
     portalData = data;
     const sess = 'SESSION ' + (data.sessionLabel || '2026–27');
     $('attTeacherSession').textContent = sess;
@@ -2759,7 +3150,7 @@
     const isCeo = isCeoUnlocked();
     const cObj = allClasses.find(c => c.name === admClass);
     if ($('admNewClassBtn')) $('admNewClassBtn').hidden = false;
-    $('admEditClassBtn').hidden = !cObj;
+    $('admEditClassBtn').hidden = !cObj || Boolean(cObj._isUnifiedIcse10OneToOne);
     $('admAddStuCard').hidden = !cObj;
     $('admRosterCard').hidden = !allClasses.length;
     renderFacultyStrip($('admBatchFacultyBar'), cObj, '__ALL__', isCeo);
@@ -3225,15 +3616,23 @@
         return;
       }
       const chosen = Array.from(subRow.querySelectorAll('input:checked')).map(i => i.value);
+      const stayingInUnified = Boolean(currentClassObj && currentClassObj._isUnifiedIcse10OneToOne && clsSel.value === UNIFIED_ICSE10_1TO1_NAME && stu._backendTarget);
+      const backendClsName = stayingInUnified ? stu._backendTarget.className : clsSel.value;
+      const backendSubs = stayingInUnified
+        ? (Array.isArray(stu._backendTarget.rawSubjects) && stu._backendTarget.rawSubjects.length ? stu._backendTarget.rawSubjects : [DAILY_ATT_SUBJECT])
+        : chosen;
+      const backendStuId = (stu._backendTarget && stu._backendTarget.studentId) ? stu._backendTarget.studentId : stu.id;
+      const parsedPhones = parsePhoneList(phonesInp.value);
+
       const updatePayload = {
         action: 'update_student',
-        studentId: stu.id,
+        studentId: backendStuId,
         idNo: idNoInp.value.trim(),
         name: nameInp.value,
-        className: clsSel.value,
-        subjects: chosen,
-        phones: parsePhoneList(phonesInp.value),
-        gradeLabel: gradeInp.value.trim(),
+        className: backendClsName,
+        subjects: backendSubs,
+        phones: parsedPhones,
+        gradeLabel: gradeInp.value.trim() || (stayingInUnified ? 'ICSE Class 10' : ''),
         optedSubjects: optedInp.value.trim(),
         studentTeachers: chosenTeachers
       };
@@ -3241,6 +3640,22 @@
         updatePayload.pin = cleanPinVal;
       }
       const res = await runAdminMutation(updatePayload);
+      // Keep Jenifer's legacy secondary record (S0042) phone/PIN/ID synced if present!
+      if (res && res.ok && stayingInUnified && stu._secondaryBackend && stu._secondaryBackend.studentId) {
+        const secPayload = {
+          action: 'update_student',
+          studentId: stu._secondaryBackend.studentId,
+          idNo: idNoInp.value.trim(),
+          name: nameInp.value,
+          className: stu._secondaryBackend.className,
+          subjects: stu._secondaryBackend.rawSubjects || [DAILY_ATT_SUBJECT],
+          phones: parsedPhones,
+          gradeLabel: gradeInp.value.trim() || 'ICSE Class 10',
+          optedSubjects: optedInp.value.trim()
+        };
+        if (isCeo && cleanPinVal) secPayload.pin = cleanPinVal;
+        await runAdminMutation(secPayload);
+      }
       if (res && res.ok) {
         editingStudentId = '';
         renderAdminStudents();
@@ -3449,13 +3864,15 @@
       ? readStudentTeachersPicker($('admAddStuTeacherRows'))
       : [];
     const stuPhones = $('admStuPhones') ? parsePhoneList($('admStuPhones').value) : [];
+    const targetAddClass = (cObj && cObj._isUnifiedIcse10OneToOne) ? ONE_TO_ONE_CLASS_NAME : admClass;
+    const effectiveGrade = gradeLabel || ((cObj && cObj._isUnifiedIcse10OneToOne) ? 'ICSE Class 10' : '');
     const res = await runAdminMutation({
       action: 'add_students',
-      className: admClass,
+      className: targetAddClass,
       names: names,
       phones: names.length === 1 ? stuPhones : undefined,
       subjects: subjects.length ? subjects : [DAILY_ATT_SUBJECT],
-      gradeLabel: gradeLabel,
+      gradeLabel: effectiveGrade,
       optedSubjects: optedSubjects,
       studentTeachers: studentTeachers
     });
@@ -3790,8 +4207,8 @@
               action: 'remove_teacher_attendance',
               date: row.date,
               teacherId: row.teacherId,
-              className: row.className,
-              subject: row.subject
+              className: row._rawClassName || row.className,
+              subject: row._rawSubject || row.subject
             });
           }
         });
@@ -4681,7 +5098,7 @@
     // 3. Delete & Merge Buttons Visibility (Restricted from Office Admin across both Admin Tab 5 and Mark Attendance Tab 2!)
     const allowTestDestructive = unlockedRole !== 'admin';
     if (dom.deleteBtn) dom.deleteBtn.hidden = !(allowTestDestructive && st.mode === 'edit' && st.originalTestName);
-    if (dom.mergeOpenBtn) dom.mergeOpenBtn.hidden = !(allowTestDestructive && st.mode === 'edit' && st.originalTestName && tests.length >= 2);
+    if (dom.mergeOpenBtn) dom.mergeOpenBtn.hidden = !(allowTestDestructive && !(cObj && cObj._isUnifiedIcse10OneToOne) && st.mode === 'edit' && st.originalTestName && tests.length >= 2);
 
     // 4. Quick Presets Bar (only in + New Test mode)
     if (dom.presetsBar) {
@@ -5209,34 +5626,83 @@
     if (dom.prefix === 't') clearTeacherAlerts();
     else showAlert(alertBox, '', '');
 
-    let res = await apiPost({
-      action: 'save_marks',
-      code: activeCode,
-      className: cObj.name,
-      subject: subject,
-      date: dateVal,
-      maxMarks: maxMarks,
-      testName: testName,
-      originalTestName: prevOriginalName,
-      createNew: !wasEdit,
-      teacherId: effectiveTeacherId,
-      entries: entries
-    });
+    let res = null;
+    if (cObj._isUnifiedIcse10OneToOne) {
+      const curTestObj = wasEdit
+        ? (tests.find(t => t.key === st.selectedKey) || tests.find(t => t.testName.toLowerCase() === prevOriginalName.toLowerCase()) || null)
+        : null;
+      const chosenTchrObj = viewerTeacher || (effectiveTeacherId ? (getTeachers().find(t => t.id === effectiveTeacherId) || null) : null);
+      const groups = new Map();
 
-    // Seamless fallback if live backend is still Code.gs v5 (apiVersion < 6) and teacher renamed an existing test!
-    if (res && res.ok && wasEdit && prevOriginalName && prevOriginalName.toLowerCase() !== testName.toLowerCase() && (!res.apiVersion || Number(res.apiVersion) < 6)) {
-      const cleanupRes = await apiPost({
-        action: 'delete_test_marks',
+      enrolled.forEach(stu => {
+        const entryHit = entries.find(e => e.studentId === stu.id);
+        const scVal = entryHit ? entryHit.score : '';
+        const rmVal = entryHit ? entryHit.remarks : '';
+        const existingMark = (curTestObj && curTestObj.byStudent) ? curTestObj.byStudent.get(stu.id) : null;
+        if (!scVal && !existingMark) return;
+
+        const targetCls = (existingMark && existingMark._rawClassName)
+          || (stu._backendTarget && stu._backendTarget.className)
+          || ONE_TO_ONE_CLASS_NAME;
+        const targetSub = (existingMark && existingMark._rawSubject)
+          || resolveSayameeBackendSubject(stu, viewerTeacher, chosenTchrObj);
+        const targetStuId = (existingMark && existingMark._rawStudentId)
+          || (stu._backendTarget && stu._backendTarget.studentId)
+          || stu.id;
+
+        const gKey = targetCls + '||' + targetSub;
+        if (!groups.has(gKey)) {
+          groups.set(gKey, {className: targetCls, subject: targetSub, entries: []});
+        }
+        groups.get(gKey).entries.push({studentId: targetStuId, score: scVal, remarks: rmVal});
+      });
+
+      for (const grp of groups.values()) {
+        res = await apiPost({
+          action: 'save_marks',
+          code: activeCode,
+          className: grp.className,
+          subject: grp.subject,
+          date: dateVal,
+          maxMarks: maxMarks,
+          testName: testName,
+          originalTestName: prevOriginalName,
+          createNew: !wasEdit,
+          teacherId: effectiveTeacherId,
+          entries: grp.entries
+        });
+        if (!res || !res.ok) break;
+      }
+    } else {
+      res = await apiPost({
+        action: 'save_marks',
         code: activeCode,
         className: cObj.name,
         subject: subject,
-        testName: prevOriginalName,
-        teacherId: effectiveTeacherId
+        date: dateVal,
+        maxMarks: maxMarks,
+        testName: testName,
+        originalTestName: prevOriginalName,
+        createNew: !wasEdit,
+        teacherId: effectiveTeacherId,
+        entries: entries
       });
-      if (cleanupRes && cleanupRes.ok) {
-        cleanupRes.savedTestName = testName;
-        cleanupRes.notice = 'Updated existing test "' + testName + '" (renamed from "' + prevOriginalName + '") — ' + nonEmptyCount + (nonEmptyCount === 1 ? ' student' : ' students') + ' (Total Marks: ' + maxMarks + ').';
-        res = cleanupRes;
+
+      // Seamless fallback if live backend is still Code.gs v5 (apiVersion < 6) and teacher renamed an existing test!
+      if (res && res.ok && wasEdit && prevOriginalName && prevOriginalName.toLowerCase() !== testName.toLowerCase() && (!res.apiVersion || Number(res.apiVersion) < 6)) {
+        const cleanupRes = await apiPost({
+          action: 'delete_test_marks',
+          code: activeCode,
+          className: cObj.name,
+          subject: subject,
+          testName: prevOriginalName,
+          teacherId: effectiveTeacherId
+        });
+        if (cleanupRes && cleanupRes.ok) {
+          cleanupRes.savedTestName = testName;
+          cleanupRes.notice = 'Updated existing test "' + testName + '" (renamed from "' + prevOriginalName + '") — ' + nonEmptyCount + (nonEmptyCount === 1 ? ' student' : ' students') + ' (Total Marks: ' + maxMarks + ').';
+          res = cleanupRes;
+        }
       }
     }
 
@@ -5281,14 +5747,40 @@
     if (dom.prefix === 't') clearTeacherAlerts();
     else showAlert(alertBox, '', '');
 
-    const res = await apiPost({
-      action: 'delete_test_marks',
-      code: activeCode,
-      className: cObj.name,
-      subject: subject,
-      testName: deletedName,
-      teacherId: deletedTeacherId
-    });
+    let res = null;
+    if (cObj._isUnifiedIcse10OneToOne) {
+      const matchingMarks = ((portalData && portalData.marks) || []).filter(m =>
+        m.className === cObj.name &&
+        String(m.testName || '').toLowerCase() === deletedName.toLowerCase() &&
+        (!deletedTeacherId || !m.teacherId || m.teacherId === deletedTeacherId)
+      );
+      const targets = new Map();
+      matchingMarks.forEach(m => {
+        const rCls = m._rawClassName || cObj.name;
+        const rSub = m._rawSubject || subject;
+        targets.set(rCls + '||' + rSub, {className: rCls, subject: rSub});
+      });
+      for (const tgt of targets.values()) {
+        res = await apiPost({
+          action: 'delete_test_marks',
+          code: activeCode,
+          className: tgt.className,
+          subject: tgt.subject,
+          testName: deletedName,
+          teacherId: deletedTeacherId
+        });
+        if (!res || !res.ok) break;
+      }
+    } else {
+      res = await apiPost({
+        action: 'delete_test_marks',
+        code: activeCode,
+        className: cObj.name,
+        subject: subject,
+        testName: deletedName,
+        teacherId: deletedTeacherId
+      });
+    }
     busy = false;
 
     if (!res || !res.ok) {
@@ -5872,17 +6364,48 @@
 
     showAlert($('attMarkHolidayNotice'), '', '');
     $('attMarkRollWrap').hidden = false;
-    const myTeacherLog = me
-      ? ((portalData.teacherAttendance || []).find(ta =>
+    const myTeacherLogs = me
+      ? ((portalData.teacherAttendance || []).filter(ta =>
           ta.date === tDate && ta.className === tClass && ta.subject === tSubject && ta.teacherId === me.id
-        ) || null)
-      : null;
+        ))
+      : [];
+    const myTeacherLog = myTeacherLogs[0] || null;
     tHasSavedRecord = me ? Boolean(myTeacherLog) : Boolean(rec);
     if (!tAttDirty) {
-      tAbsentSet = new Set(rec ? rec.absentIds : []);
-      $('attMarkNote').value = me
-        ? (myTeacherLog ? (myTeacherLog.topic || '') : '')
-        : (rec && rec.topic !== undefined ? rec.topic : parsedNote.topic);
+      tSkippedSet = new Set();
+      if (cObj._isUnifiedIcse10OneToOne) {
+        const nextAbs = new Set();
+        const savedByStu = new Map();
+        enrolled.forEach(stu => {
+          const bt = stu._backendTarget;
+          if (!bt) return;
+          const btSub = resolveSayameeBackendSubject(stu, me, null);
+          const rawRec = findRawRecord(tDate, bt.className, btSub);
+          const tchrSavedForStu = me
+            ? myTeacherLogs.some(ta => (ta._rawClassName || ta.className) === bt.className)
+            : Boolean(rawRec);
+          if (rawRec && tchrSavedForStu) {
+            const isAbs = (rawRec.absentIds || []).indexOf(bt.studentId) !== -1 ||
+              (Array.isArray(stu._aliasIds) && stu._aliasIds.some(aid => (rawRec.absentIds || []).indexOf(aid) !== -1));
+            savedByStu.set(stu.id, isAbs ? 'A' : 'P');
+            if (isAbs) nextAbs.add(stu.id);
+          }
+        });
+        if (savedByStu.size > 0 && enrolled.length > 1) {
+          enrolled.forEach(stu => {
+            if (!savedByStu.has(stu.id)) tSkippedSet.add(stu.id);
+          });
+        }
+        tAbsentSet = nextAbs;
+        $('attMarkNote').value = me
+          ? (myTeacherLog ? (myTeacherLog.topic || '') : '')
+          : (rec && rec.topic !== undefined ? rec.topic : parsedNote.topic);
+      } else {
+        tAbsentSet = new Set(rec ? rec.absentIds : []);
+        $('attMarkNote').value = me
+          ? (myTeacherLog ? (myTeacherLog.topic || '') : '')
+          : (rec && rec.topic !== undefined ? rec.topic : parsedNote.topic);
+      }
     }
     renderTeacherTapList(cObj);
   }
@@ -5914,23 +6437,28 @@
     const enrolled = (cls.students || []).filter(s => s.subjects.indexOf(tSubject) !== -1);
     const listEl = $('attTapList');
     listEl.replaceChildren();
+    const allowSkip = Boolean(cls._isUnifiedIcse10OneToOne && enrolled.length > 1);
 
-    const absentCount = enrolled.filter(s => tAbsentSet.has(s.id)).length;
-    const presentCount = enrolled.length - absentCount;
+    const skippedCount = allowSkip ? enrolled.filter(s => tSkippedSet.has(s.id)).length : 0;
+    const absentCount = enrolled.filter(s => !tSkippedSet.has(s.id) && tAbsentSet.has(s.id)).length;
+    const presentCount = enrolled.length - skippedCount - absentCount;
 
-    $('attMarkCounts').replaceChildren(
+    const chips = [
       el('span', 'cnt-chip', enrolled.length + ' Enrolled'),
       el('span', 'cnt-chip p', presentCount + ' Present'),
       el('span', 'cnt-chip a', absentCount + ' Absent')
-    );
+    ];
+    if (skippedCount > 0) chips.push(el('span', 'cnt-chip', skippedCount + ' No Session'));
+    $('attMarkCounts').replaceChildren(...chips);
 
     refreshTeacherAttStateBadge();
-    $('attResetPresentBtn').hidden = absentCount === 0;
+    $('attResetPresentBtn').hidden = (absentCount === 0 && skippedCount === 0);
     $('attClearDateBtn').hidden = !tHasSavedRecord || unlockedRole === 'admin';
 
     enrolled.forEach((stu, idx) => {
-      const isAbs = tAbsentSet.has(stu.id);
-      const row = el('div', 'att-tap-row' + (isAbs ? ' is-absent' : ''));
+      const isSkip = allowSkip && tSkippedSet.has(stu.id);
+      const isAbs = !isSkip && tAbsentSet.has(stu.id);
+      const row = el('div', 'att-tap-row' + (isAbs ? ' is-absent' : '') + (isSkip ? ' is-skipped' : ''));
       const left = el('div', 'att-tap-left');
       const nameSpan = el('span', 'att-tap-name', stu.name);
       const ctxTag = studentContextTagText(stu);
@@ -5941,13 +6469,14 @@
       paGroup.setAttribute('role', 'group');
       paGroup.setAttribute('aria-label', 'Attendance for ' + stu.name);
 
-      const pBtn = el('button', 'att-pa-btn is-p' + (!isAbs ? ' is-selected' : ''), 'P');
+      const pBtn = el('button', 'att-pa-btn is-p' + (!isAbs && !isSkip ? ' is-selected' : ''), 'P');
       pBtn.type = 'button';
       pBtn.title = 'Mark Present';
-      pBtn.setAttribute('aria-pressed', String(!isAbs));
+      pBtn.setAttribute('aria-pressed', String(!isAbs && !isSkip));
       pBtn.addEventListener('click', () => {
-        if (tAbsentSet.has(stu.id)) {
+        if (tAbsentSet.has(stu.id) || tSkippedSet.has(stu.id)) {
           tAbsentSet.delete(stu.id);
+          tSkippedSet.delete(stu.id);
           tAttDirty = true;
           if ($('tAttSaveAlert')) showAlert($('tAttSaveAlert'), '', '');
           renderTeacherTapList(cls);
@@ -5959,7 +6488,8 @@
       aBtn.title = 'Mark Absent';
       aBtn.setAttribute('aria-pressed', String(isAbs));
       aBtn.addEventListener('click', () => {
-        if (!tAbsentSet.has(stu.id)) {
+        if (!tAbsentSet.has(stu.id) || tSkippedSet.has(stu.id)) {
+          tSkippedSet.delete(stu.id);
           tAbsentSet.add(stu.id);
           tAttDirty = true;
           if ($('tAttSaveAlert')) showAlert($('tAttSaveAlert'), '', '');
@@ -5968,6 +6498,24 @@
       });
 
       paGroup.append(pBtn, aBtn);
+
+      if (allowSkip) {
+        const sBtn = el('button', 'att-pa-btn is-skip' + (isSkip ? ' is-selected' : ''), '—');
+        sBtn.type = 'button';
+        sBtn.title = 'No session today for ' + stu.name;
+        sBtn.setAttribute('aria-pressed', String(isSkip));
+        sBtn.addEventListener('click', () => {
+          if (!tSkippedSet.has(stu.id)) {
+            tAbsentSet.delete(stu.id);
+            tSkippedSet.add(stu.id);
+            tAttDirty = true;
+            if ($('tAttSaveAlert')) showAlert($('tAttSaveAlert'), '', '');
+            renderTeacherTapList(cls);
+          }
+        });
+        paGroup.append(sBtn);
+      }
+
       row.append(left, paGroup);
       listEl.append(row);
     });
@@ -6018,6 +6566,7 @@
 
   $('attResetPresentBtn').addEventListener('click', () => {
     tAbsentSet.clear();
+    tSkippedSet.clear();
     tAttDirty = true;
     if ($('tAttSaveAlert')) showAlert($('tAttSaveAlert'), '', '');
     renderTeacherTapList();
@@ -6030,18 +6579,107 @@
       return;
     }
     if (clearFlag && !window.confirm('Clear saved attendance record for ' + humanDate(tDate) + '?')) return;
-    busy = true;
-    const saveBtn = $('attSaveBtn');
-    const attAlertBox = $('tAttSaveAlert') || $('attTeacherAlert');
-    saveBtn.disabled = true;
-    saveBtn.textContent = clearFlag ? 'Clearing...' : 'Saving...';
-    clearTeacherAlerts();
 
+    const curClsObj = classesForTeacherPortal().find(c => c.name === tClass) || null;
     const me = portalData.activeTeacher || null;
     const chosenTeacherName = me ? me.name : ($('attMarkTeacher') ? $('attMarkTeacher').value : '');
     const chosenTeacherObj = me || getTeachers().find(t => t.name === chosenTeacherName) || null;
     const rawTopic = $('attMarkNote').value.trim();
     const finalNote = composeTeacherNote(chosenTeacherName, rawTopic);
+    const attAlertBox = $('tAttSaveAlert') || $('attTeacherAlert');
+
+    if (curClsObj && curClsObj._isUnifiedIcse10OneToOne) {
+      const enrolled = (curClsObj.students || []).filter(s => s.subjects.indexOf(tSubject) !== -1);
+      const activeStus = clearFlag
+        ? enrolled
+        : enrolled.filter(s => !(enrolled.length > 1 && tSkippedSet.has(s.id)));
+
+      if (!clearFlag && !activeStus.length) {
+        showAlert(attAlertBox, 'error', 'Select Present (P) or Absent (A) for at least one student before saving.');
+        return;
+      }
+
+      const groups = new Map();
+      activeStus.forEach(stu => {
+        const bt = stu._backendTarget;
+        if (!bt) return;
+        const btSub = resolveSayameeBackendSubject(stu, me, chosenTeacherObj);
+        if (clearFlag) {
+          const rawRec = findRawRecord(tDate, bt.className, btSub);
+          if (!rawRec) return;
+        }
+        const gKey = bt.className + '||' + btSub;
+        if (!groups.has(gKey)) {
+          groups.set(gKey, {className: bt.className, subject: btSub, absentIds: [], presentCount: 0, totalCount: 0, absentNames: []});
+        }
+        const grp = groups.get(gKey);
+        grp.totalCount++;
+        if (tAbsentSet.has(stu.id)) {
+          grp.absentIds.push(bt.studentId);
+          grp.absentNames.push(stu.name);
+        } else {
+          grp.presentCount++;
+        }
+      });
+
+      busy = true;
+      const saveBtn = $('attSaveBtn');
+      saveBtn.disabled = true;
+      saveBtn.textContent = clearFlag ? 'Clearing...' : 'Saving...';
+      clearTeacherAlerts();
+
+      let res = null;
+      let totalP = 0, totalT = 0;
+      const allAbsNames = [];
+      for (const grp of groups.values()) {
+        res = await apiPost({
+          action: 'mark',
+          code: activeCode,
+          date: tDate,
+          className: grp.className,
+          subject: grp.subject,
+          teacherId: chosenTeacherObj ? chosenTeacherObj.id : '',
+          teacherName: chosenTeacherName,
+          topic: rawTopic,
+          absentIds: grp.absentIds,
+          note: finalNote,
+          clear: clearFlag === true
+        });
+        if (!res || !res.ok) break;
+        totalP += grp.presentCount;
+        totalT += grp.totalCount;
+        grp.absentNames.forEach(nm => allAbsNames.push(nm));
+      }
+
+      busy = false;
+      saveBtn.disabled = false;
+
+      if (!res || !res.ok) {
+        refreshTeacherAttStateBadge();
+        showAlert(attAlertBox, 'error', (res && res.message) || 'Could not save attendance.');
+        return;
+      }
+
+      tAttDirty = false;
+      pClass = tClass;
+      pSubject = tSubject;
+      applyPortalData(res, false);
+
+      if (clearFlag) {
+        showAlert(attAlertBox, 'ok', 'Cleared attendance record for ' + tClass + ' (' + humanDate(tDate) + ').');
+      } else {
+        const absText = allAbsNames.length ? ('Absent: ' + allAbsNames.join(', ')) : 'All Present';
+        const tchrConfirm = chosenTeacherName ? (' · Teacher Attendance marked for ' + chosenTeacherName) : '';
+        showAlert(attAlertBox, 'ok', '✓ Saved · ' + tClass + ' · ' + humanDate(tDate) + ' — ' + totalP + '/' + totalT + ' Present (' + absText + ')' + tchrConfirm + '.');
+      }
+      return;
+    }
+
+    busy = true;
+    const saveBtn = $('attSaveBtn');
+    saveBtn.disabled = true;
+    saveBtn.textContent = clearFlag ? 'Clearing...' : 'Saving...';
+    clearTeacherAlerts();
 
     const res = await apiPost({
       action: 'mark',
@@ -6238,12 +6876,13 @@
           const stuAlertBox = $('tStuSaveAlert') || $('attTeacherAlert');
           busy = true;
           clearTeacherAlerts();
+          const bt = stu._backendTarget;
           const res = await apiPost({
             action: 'teacher_remove_student',
             code: activeCode,
-            studentId: stu.id,
-            className: cObj.name,
-            subject: tSubject
+            studentId: bt ? bt.studentId : stu.id,
+            className: bt ? bt.className : cObj.name,
+            subject: bt ? resolveSayameeBackendSubject(stu, me, null) : tSubject
           });
           busy = false;
           if (!res || !res.ok) {
@@ -6293,11 +6932,12 @@
     }
     busy = true;
     clearTeacherAlerts();
+    const curClsObj = classesForTeacherPortal().find(c => c.name === tClass);
     const res = await apiPost({
       action: 'teacher_add_students',
       code: activeCode,
-      className: tClass,
-      subject: tSubject,
+      className: (curClsObj && curClsObj._isUnifiedIcse10OneToOne) ? ONE_TO_ONE_CLASS_NAME : tClass,
+      subject: (curClsObj && curClsObj._isUnifiedIcse10OneToOne) ? DAILY_ATT_SUBJECT : tSubject,
       names: names
     });
     busy = false;
@@ -6664,9 +7304,8 @@
       let subjLabel = m.subject || 'General';
       if (dailyOnly) {
         const tObj = m.teacherId ? allTeachers.find(t => t.id === m.teacherId) : null;
-        subjLabel = (m.subject && !isDailyOnlySubjectName(m.subject))
-          ? m.subject
-          : (tObj ? normalizeHonorific(tObj.name) : '1-to-1 Tuition');
+        const realSub = m._displaySubject || ((m.subject && !isDailyOnlySubjectName(m.subject)) ? m.subject : '');
+        subjLabel = realSub || (tObj ? normalizeHonorific(tObj.name) : '1-to-1 Tuition');
       }
       numericAsc.push({
         id: (m.date || '') + '|' + (m.testName || '') + '|' + idx,
@@ -8154,7 +8793,9 @@
 
     const dailyOnly = isDailyOnlyBatch(cObj);
     const stuSubjects = cObj.subjects.filter(sub => stu.subjects.indexOf(sub) !== -1);
-    const batchRecords = (portalData.records || []).filter(r => r.className === cObj.name && stu.subjects.indexOf(r.subject) !== -1);
+    const batchRecords = Array.isArray(stu._personalRecords)
+      ? stu._personalRecords.slice()
+      : (portalData.records || []).filter(r => r.className === cObj.name && stu.subjects.indexOf(r.subject) !== -1);
 
     let totalHeld = 0;
     let totalPres = 0;
@@ -8494,7 +9135,7 @@
     const allTeachers = getTeachers();
     const tWrap = el('div', 'att-table-wrap');
     const tbl = el('table', 'att-table');
-    const hasDailyRealSub = dailyOnly && stuMarks.some(m => m.subject && !isDailyOnlySubjectName(m.subject));
+    const hasDailyRealSub = dailyOnly && stuMarks.some(m => m._displaySubject || (m.subject && !isDailyOnlySubjectName(m.subject)));
     const thead = el('thead');
     const hr = el('tr');
     hr.append(
@@ -8515,7 +9156,7 @@
       let subOrFaculty = m.subject || '—';
       if (dailyOnly) {
         const tObj = m.teacherId ? allTeachers.find(t => t.id === m.teacherId) : null;
-        const realSub = (m.subject && !isDailyOnlySubjectName(m.subject)) ? m.subject : '';
+        const realSub = m._displaySubject || ((m.subject && !isDailyOnlySubjectName(m.subject)) ? m.subject : '');
         const facName = tObj ? normalizeHonorific(tObj.name) : '';
         subOrFaculty = [realSub, facName].filter(Boolean).join(' \u00b7 ') || '1-to-1 Tuition';
       }
@@ -8775,6 +9416,223 @@
   // -------------------------------------------------------------------------
   // B. Batch-Wide Subject-Wise & Date-Wise Tables
   // -------------------------------------------------------------------------
+  function formatUnifiedOneToOneTeachersSummary(stu) {
+    const list = Array.isArray(stu && stu.studentTeachers) ? stu.studentTeachers : [];
+    const allTeachers = getTeachers();
+    if (!list.length) return stu && stu.optedSubjects ? stu.optedSubjects : '';
+    return list.map(st => {
+      const tObj = allTeachers.find(t => t.id === st.teacherId);
+      const nm = normalizeHonorific((tObj && tObj.name) || st.teacherName || 'Faculty');
+      return st.subjects ? (nm + ' (' + st.subjects + ')') : nm;
+    }).join(' \u00b7 ');
+  }
+
+  function buildUnifiedOneToOneNameCell(stu) {
+    const td = el('td', 'col-name');
+    const topLine = el('div', 'att-1to1-name-top');
+    topLine.append(makeStudentNameButton(stu));
+    if (stu.idNo) topLine.append(el('span', 'att-grade-tag', stu.idNo));
+    if (stu.gradeLabel) topLine.append(el('span', 'att-grade-tag', stu.gradeLabel));
+    td.append(topLine);
+    const tSummary = formatUnifiedOneToOneTeachersSummary(stu);
+    if (tSummary) {
+      td.append(el('div', 'att-1to1-tchr-line', tSummary));
+    }
+    return td;
+  }
+
+  function computeStudentOverallMarksStats(className, stuId) {
+    const list = ((portalData && portalData.marks) || [])
+      .filter(m => m.className === className && m.studentId === stuId)
+      .slice()
+      .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+    let obt = 0, max = 0;
+    list.forEach(m => {
+      const p = parseNumericScore(m.score, m.maxMarks);
+      if (p && !p.absent && !p.textOnly) {
+        obt += p.score;
+        max += p.max;
+      }
+    });
+    return {list, obt, max, count: list.length};
+  }
+
+  function renderUnifiedOneToOneAttendanceFrame(cObj, wrap, titleBox) {
+    const students = (cObj.students || []).filter(s => !pSearch || s.name.toLowerCase().indexOf(pSearch) !== -1);
+    if (!students.length) {
+      wrap.append(el('div', 'att-empty', 'No matching student found.'));
+      return;
+    }
+
+    const allDatesSet = new Set();
+    const recMapByStu = new Map();
+    students.forEach(stu => {
+      const dMap = new Map();
+      (stu._personalRecords || []).forEach(r => {
+        allDatesSet.add(r.date);
+        dMap.set(r.date, r);
+      });
+      recMapByStu.set(stu.id, dMap);
+    });
+    const sortedDates = Array.from(allDatesSet).sort((a, b) => b.localeCompare(a));
+
+    titleBox.append(
+      el('strong', '', cObj.name + ' \u00b7 Single-Frame Attendance & Performance'),
+      el('span', '', '  \u00b7 ' + students.length + (students.length === 1 ? ' student' : ' students') + ' (tap any student for full report)')
+    );
+
+    const table = el('table', 'att-table att-1to1-frame-table');
+    const thead = el('thead');
+    const hRow = el('tr');
+    hRow.append(
+      el('th', 'col-idx', '#'),
+      el('th', 'col-name', 'Student & Assigned Faculty'),
+      el('th', 'col-sum', 'Attendance'),
+      el('th', 'col-sum', 'Test Avg')
+    );
+    sortedDates.forEach(iso => {
+      const th = el('th');
+      const parts = shortDateParts(iso);
+      const box = el('div', 'att-date-head');
+      box.append(el('b', '', parts.dayMonth), el('small', '', parts.weekday));
+      th.append(box);
+      hRow.append(th);
+    });
+    thead.append(hRow);
+
+    const tbody = el('tbody');
+    students.forEach((stu, idx) => {
+      const tr = el('tr');
+      const dMap = recMapByStu.get(stu.id) || new Map();
+      let held = 0, pres = 0;
+      const dayCells = sortedDates.map(iso => {
+        const td = el('td');
+        const r = dMap.get(iso);
+        if (!r) {
+          td.append(el('span', 'badge-noclass', '\u00b7'));
+          td.title = 'No class scheduled for ' + stu.name + ' on ' + humanDate(iso);
+          return td;
+        }
+        held++;
+        const isAbs = (r.absentIds || []).indexOf(stu.id) !== -1;
+        if (!isAbs) pres++;
+        if (r.note) td.title = r.note;
+        td.append(el('span', isAbs ? 'badge-a' : 'badge-p', isAbs ? 'A' : 'P'));
+        return td;
+      });
+
+      const attTd = el('td', 'col-sum');
+      attTd.append(makePctBadge(pres, held));
+      if (held > 0) {
+        attTd.append(el('div', 'att-1to1-substat', pres + '/' + held + ' days'));
+      }
+
+      const mkStats = computeStudentOverallMarksStats(cObj.name, stu.id);
+      const mkTd = el('td', 'col-sum');
+      if (mkStats.max > 0) {
+        mkTd.append(makePctBadge(mkStats.obt, mkStats.max));
+        mkTd.append(el('div', 'att-1to1-substat', mkStats.count + (mkStats.count === 1 ? ' test' : ' tests')));
+      } else {
+        mkTd.append(el('span', 'badge-na', '—'));
+      }
+
+      tr.append(
+        el('td', 'col-idx', String(idx + 1).padStart(2, '0')),
+        buildUnifiedOneToOneNameCell(stu),
+        attTd,
+        mkTd,
+        ...dayCells
+      );
+      tbody.append(tr);
+    });
+
+    table.append(thead, tbody);
+    wrap.append(table);
+  }
+
+  function renderUnifiedOneToOneMarksFrame(cObj, wrap, titleBox) {
+    const students = (cObj.students || []).filter(s => !pSearch || s.name.toLowerCase().indexOf(pSearch) !== -1);
+    if (!students.length) {
+      wrap.append(el('div', 'att-empty', 'No matching student found.'));
+      return;
+    }
+
+    titleBox.append(
+      el('strong', '', cObj.name + ' \u00b7 Single-Frame Performance & Test Scores'),
+      el('span', '', '  \u00b7 All individual 1-to-1 tests & teacher evaluations in one view')
+    );
+
+    const allTeachers = getTeachers();
+    const table = el('table', 'att-table att-1to1-frame-table');
+    const thead = el('thead');
+    const hRow = el('tr');
+    hRow.append(
+      el('th', 'col-idx', '#'),
+      el('th', 'col-name', 'Student & Assigned Faculty'),
+      el('th', 'col-sum', 'Attendance'),
+      el('th', 'col-sum', 'Overall Marks'),
+      el('th', 'col-left', 'Graded Tests & Scores')
+    );
+    thead.append(hRow);
+
+    const tbody = el('tbody');
+    students.forEach((stu, idx) => {
+      const tr = el('tr');
+      const pRecs = stu._personalRecords || [];
+      let pres = 0;
+      pRecs.forEach(r => { if ((r.absentIds || []).indexOf(stu.id) === -1) pres++; });
+
+      const attTd = el('td', 'col-sum');
+      attTd.append(makePctBadge(pres, pRecs.length));
+      if (pRecs.length > 0) {
+        attTd.append(el('div', 'att-1to1-substat', pres + '/' + pRecs.length + ' days'));
+      }
+
+      const mkStats = computeStudentOverallMarksStats(cObj.name, stu.id);
+      const ovTd = el('td', 'col-sum');
+      if (mkStats.max > 0) {
+        const cleanObt = Number.isInteger(mkStats.obt) ? String(mkStats.obt) : mkStats.obt.toFixed(1).replace(/\.0$/, '');
+        const cleanMax = Number.isInteger(mkStats.max) ? String(mkStats.max) : mkStats.max.toFixed(1).replace(/\.0$/, '');
+        ovTd.append(makeMarksBadge(cleanObt, cleanMax));
+      } else {
+        ovTd.append(el('span', 'badge-na', '—'));
+      }
+
+      const testsTd = el('td', 'col-left');
+      if (!mkStats.list.length) {
+        testsTd.append(el('span', 'badge-na', 'No tests posted yet'));
+      } else {
+        const chipsWrap = el('div', 'att-1to1-tests-wrap');
+        mkStats.list.forEach(m => {
+          const chip = el('div', 'att-1to1-test-chip');
+          const tObj = m.teacherId ? allTeachers.find(t => t.id === m.teacherId) : null;
+          const realSub = m._displaySubject || ((m.subject && !isDailyOnlySubjectName(m.subject)) ? m.subject : '');
+          const facName = tObj ? normalizeHonorific(tObj.name) : '';
+          const metaStr = [realSub, facName, m.date ? shortDateParts(m.date).dayMonth : ''].filter(Boolean).join(' \u00b7 ');
+          if (m.remarks) chip.title = 'Remark: ' + m.remarks;
+          const leftCol = el('div', 'att-1to1-test-info');
+          leftCol.append(el('strong', '', m.testName || 'Test'));
+          if (metaStr) leftCol.append(el('small', '', metaStr));
+          chip.append(leftCol, makeMarksBadge(m.score, m.maxMarks));
+          chipsWrap.append(chip);
+        });
+        testsTd.append(chipsWrap);
+      }
+
+      tr.append(
+        el('td', 'col-idx', String(idx + 1).padStart(2, '0')),
+        buildUnifiedOneToOneNameCell(stu),
+        attTd,
+        ovTd,
+        testsTd
+      );
+      tbody.append(tr);
+    });
+
+    table.append(thead, tbody);
+    wrap.append(table);
+  }
+
   function renderParentTable() {
     const cObj = activeClassesForTeaching().find(c => c.name === pClass);
     const wrap = $('attTableWrap');
@@ -8783,6 +9641,18 @@
     wrap.replaceChildren();
     titleBox.replaceChildren();
     if (!cObj) return;
+
+    if (cObj._isUnifiedIcse10OneToOne) {
+      if (pTab === 'marks') {
+        legend.hidden = true;
+        renderUnifiedOneToOneMarksFrame(cObj, wrap, titleBox);
+      } else {
+        legend.hidden = false;
+        renderUnifiedOneToOneAttendanceFrame(cObj, wrap, titleBox);
+      }
+      return;
+    }
+
     const dailyOnly = isDailyOnlyBatch(cObj);
 
     if (pTab === 'marks') {
