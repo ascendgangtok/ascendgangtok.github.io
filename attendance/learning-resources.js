@@ -211,12 +211,20 @@ window.ASCEND_LEARNING_CATALOG = (() => {
           title: 'Chemistry',
           hubLinks: [
             {label: 'ICSE 10 Chemistry Notes', url: '../notes.html#icse-10-chemistry', primary: true},
-            {label: 'Organic Chemistry Paper (PDF)', url: '../assets/question-papers/icse/class-10/chemistry/organic-chemistry.pdf'},
+            {label: 'Ch. 1 & 2 Unit Test + Key (PDF)', url: '../assets/question-papers/icse/class-10/chemistry/periodic-table-and-chemical-bonding-test.pdf'},
             {label: 'Organic Chemistry Interactive Quiz', url: '../assets/quizzes/icse/class-10/chemistry/organic-chemistry.html'}
           ],
           studyTip: 'Write balanced equations with conditions (temperature, catalyst, conc./dil.) and visible observations (precipitate colour, gas test).',
           chapters: [
-            pdfCh('../assets/notes-pdf/icse/class-10/chemistry/ch02-chemical-bonding.pdf', 'Ch 2', 'Chemical Bonding', ['chemical bonding', 'electrovalent', 'ionic', 'covalent', 'coordinate bond', 'electron dot']),
+            pdfCh('../assets/question-papers/icse/class-10/chemistry/periodic-table-and-chemical-bonding-test.pdf', 'Ch 1', 'Periodic Table & Periodic Properties (Unit Test & Solved Key)', ['periodic table', 'periodic properties', 'ionisation potential', 'electron affinity', 'electronegativity', 'atomic size', 'alkali metals', 'halogens', 'chapter 1'], {
+              notesLabel: 'Unit Test',
+              keyUrl: '../assets/question-papers/icse/class-10/chemistry/periodic-table-and-chemical-bonding-solutions.pdf'
+            }),
+            pdfCh('../assets/notes-pdf/icse/class-10/chemistry/ch02-chemical-bonding.pdf', 'Ch 2', 'Chemical Bonding', ['chemical bonding', 'electrovalent', 'ionic', 'covalent', 'coordinate bond', 'electron dot', 'hydronium', 'ammonium'], {
+              practiceUrl: '../assets/question-papers/icse/class-10/chemistry/periodic-table-and-chemical-bonding-test.pdf',
+              practiceLabel: 'Unit Test',
+              keyUrl: '../assets/question-papers/icse/class-10/chemistry/periodic-table-and-chemical-bonding-solutions.pdf'
+            }),
             pdfCh('../assets/notes-pdf/icse/class-10/chemistry/ch03-acids-bases-and-salts.pdf', 'Ch 3', 'Study of Acids, Bases and Salts', ['acid', 'acids', 'base', 'bases', 'salt', 'salts', 'basicity', 'acidity', 'ph', 'neutralisation', 'titration']),
             pdfCh('../assets/notes-pdf/icse/class-10/chemistry/ch04-analytical-chemistry.pdf', 'Ch 4', 'Analytical Chemistry', ['analytical chemistry', 'naoh', 'nh4oh', 'ammonium hydroxide', 'sodium hydroxide', 'precipitate', 'amphoteric']),
             pdfCh('../assets/question-papers/icse/class-10/chemistry/organic-chemistry.pdf', 'Ch 12', 'Organic Chemistry (Practice & Quiz)', ['organic', 'alkane', 'alkene', 'alkyne', 'alcohol', 'carboxylic', 'iupac', 'isomer'], {
