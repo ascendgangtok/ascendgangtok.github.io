@@ -551,9 +551,10 @@ window.ASCEND_LEARNING_CATALOG = (() => {
               practiceUrl: '../assets/notes-pdf/icse/class-8/mathematics/ch04-cubes-and-cube-roots.pdf',
               practiceLabel: 'Cubes PDF'
             }),
-            pdfCh('../assets/question-papers/icse/class-8/mathematics/identities.pdf', 'Topic 4', 'Algebraic Identities (Sheet, Solutions & 25-Q Quiz)', ['identity', 'identities', 'factorisation', 'expansion'], {
+            pdfCh('../assets/question-papers/icse/class-8/mathematics/identities.pdf', 'Topic 4', 'Algebraic Identities (Practice Sheet, Solved Paper & 25-Q Quiz)', ['identity', 'identities', 'factorisation', 'expansion'], {
               notesLabel: 'Practice Sheet',
-              keyUrl: '../assets/question-papers/icse/class-8/mathematics/identities-and-probability-solved.pdf',
+              practiceUrl: '../assets/question-papers/icse/class-8/mathematics/identities-and-probability-solved.pdf',
+              practiceLabel: 'Solved Paper',
               quizUrl: '../assets/quizzes/icse/class-8/mathematics/identities.html'
             })
           ]
@@ -561,7 +562,7 @@ window.ASCEND_LEARNING_CATALOG = (() => {
         physics: {
           title: 'Physics',
           hubLinks: [],
-          studyTip: 'Always convert given values into SI units first, write the formula cleanly, and include the unit on your final answer.',
+          studyTip: 'Convert given values into consistent units first, write the formula cleanly, and include the unit on every numerical answer (except pure ratios like Relative Density).',
           chapters: [
             pdfCh('../assets/notes-pdf/icse/foundation/essential-basics-of-physics.pdf', 'Core Guide', 'Essential Basics of Physics (SI Units, Conversions, Motion, Force, Energy & Light)', ['unit', 'conversion', 'density', 'motion', 'force', 'pressure', 'energy', 'heat', 'light', 'circuit', 'basics'], {
               isPrimaryBasics: true,
@@ -639,25 +640,59 @@ window.ASCEND_LEARNING_CATALOG = (() => {
     return s.replace(/[^a-z0-9]+/g, '');
   }
 
+  function extractGradeFromSource(rawText) {
+    if (!rawText) return '';
+    // Strip clock times (e.g. "10 am", "7:30 pm") and calendar dates (e.g. "Jan 10", "12 Feb") so batch times never hijack class numbers
+    const cleaned = String(rawText).toLowerCase()
+      .replace(/\b\d{1,2}(?::\d{2})?\s*(?:a\.?m\.?|p\.?m\.?)\b/g, ' ')
+      .replace(/\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.?\s+\d{1,2}\b/g, ' ')
+      .replace(/\b\d{1,2}(?:st|nd|rd|th)?\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\b/g, ' ');
+
+    if (/\b7\s*(?:to|[-–—])\s*9\b/.test(cleaned)) return '7-9';
+    if (/\b(?:12(?:th)?|xii)\b/.test(cleaned)) return '12';
+    if (/\b(?:11(?:th)?|xi)\b/.test(cleaned)) return '11';
+    if (/\b(?:10(?:th|[a-d])?|x)\b/.test(cleaned)) return '10';
+    if (/\b(?:9(?:th|[a-d])?|ix)\b/.test(cleaned)) return '9';
+    if (/\b(?:8(?:th|[a-d])?|viii)\b/.test(cleaned)) return '8';
+    if (/\b(?:7(?:th|[a-d])?|vii)\b/.test(cleaned)) return '7';
+    if (/\b(?:6(?:th|[a-d])?|vi)\b/.test(cleaned)) return '6';
+    return '';
+  }
+
   function detectBoardClassKey(cObj, stu) {
-    const hay = [
+    const sources = [
       stu && stu.gradeLabel,
       cObj && cObj.classGroup,
       cObj && cObj.name
-    ].filter(Boolean).join(' ').toLowerCase();
+    ].filter(Boolean);
+    const hay = sources.join(' ').toLowerCase();
 
     if (!hay) return '';
     // Guardrails: never map another board or class onto CBSE/ICSE board syllabi
     if (/\bigcse\b|\bcambridge\b|\bib\b/.test(hay)) return '';
     if (/\bneet\b/.test(hay)) return 'neet';
     if (/\bisc\b/.test(hay)) return '';
-    const isIcse = /\bicse\b|\bcisce\b/.test(hay);
-    if (/\b11\b|\bxi\b/.test(hay)) return '';
-    if (/\b12\b|\bxii\b/.test(hay)) return isIcse ? '' : 'cbse-12';
-    if (/\b10\b|\bx\b/.test(hay)) return isIcse ? 'icse-10' : 'cbse-10';
-    if (/\b9\b|\bix\b/.test(hay)) return isIcse ? 'icse-9' : 'cbse-9';
-    if (/\b8\b|\bviii\b/.test(hay)) return isIcse ? 'icse-8' : 'cbse-8';
-    if (/\b7\b|\bvii\b|\b6\b|\bvi\b/.test(hay)) return isIcse ? 'icse-7' : 'cbse-8';
+
+    // Board priority: student's explicit gradeLabel overrides generic batch label if both exist
+    const stuLow = String((stu && stu.gradeLabel) || '').toLowerCase();
+    const isIcse = /\bicse\b|\bcisce\b/.test(stuLow)
+      ? true
+      : (/\bcbse\b/.test(stuLow) ? false : /\bicse\b|\bcisce\b/.test(hay));
+
+    let grade = '';
+    for (let i = 0; i < sources.length; i++) {
+      grade = extractGradeFromSource(sources[i]);
+      if (grade) break;
+    }
+
+    if (grade === '7-9') return isIcse ? 'icse-foundation' : 'cbse-8';
+    if (grade === '11') return '';
+    if (grade === '12') return isIcse ? '' : 'cbse-12';
+    if (grade === '10') return isIcse ? 'icse-10' : 'cbse-10';
+    if (grade === '9') return isIcse ? 'icse-9' : 'cbse-9';
+    if (grade === '8') return isIcse ? 'icse-8' : 'cbse-8';
+    if (grade === '7') return isIcse ? 'icse-7' : 'cbse-8';
+    if (grade === '6') return isIcse ? '' : 'cbse-8';
     if (isIcse && /\bfoundation\b|\bbasics\b/.test(hay)) return 'icse-foundation';
     return '';
   }

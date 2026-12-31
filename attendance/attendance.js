@@ -2160,12 +2160,26 @@
       }
     }
     try {
-      localStorage.removeItem(STORAGE_PARENT_CODE);
-      localStorage.removeItem(STORAGE_STUDENT_DEVICE);
-      localStorage.removeItem(STORAGE_TEACHER_PIN);
-      localStorage.removeItem(STORAGE_ADMIN_PIN);
-      localStorage.removeItem(STORAGE_CEO_PIN);
+      if (unlockedRole === 'student' || unlockedRole === 'parent') {
+        localStorage.removeItem(STORAGE_PARENT_CODE);
+        localStorage.removeItem(STORAGE_STUDENT_DEVICE);
+      } else if (unlockedRole === 'teacher') {
+        localStorage.removeItem(STORAGE_TEACHER_PIN);
+      } else if (unlockedRole === 'admin') {
+        localStorage.removeItem(STORAGE_ADMIN_PIN);
+      } else if (unlockedRole === 'ceo') {
+        localStorage.removeItem(STORAGE_CEO_PIN);
+      } else {
+        localStorage.removeItem(STORAGE_PARENT_CODE);
+        localStorage.removeItem(STORAGE_STUDENT_DEVICE);
+        localStorage.removeItem(STORAGE_TEACHER_PIN);
+        localStorage.removeItem(STORAGE_ADMIN_PIN);
+        localStorage.removeItem(STORAGE_CEO_PIN);
+      }
     } catch (e) {}
+    if (window.ASCEND_BASICS_ARENA && typeof window.ASCEND_BASICS_ARENA.resetPreview === 'function') {
+      try { window.ASCEND_BASICS_ARENA.resetPreview(); } catch (e) {}
+    }
     demoMode = false;
     $('attDemoBanner').hidden = true;
     activeCode = '';
@@ -2726,9 +2740,16 @@
       const b = el('button', 'att-pill' + (c.name === admClass ? ' is-active' : ''), c.name + ' (' + count + ')');
       b.type = 'button';
       b.addEventListener('click', () => {
+        const changed = admClass !== c.name;
         admClass = c.name;
         if (admRosterScope === 'unassigned') admRosterScope = 'batch';
         editingStudentId = '';
+        if (changed) {
+          if ($('admStuNames')) $('admStuNames').value = '';
+          if ($('admStuPhone')) $('admStuPhone').value = '';
+          if ($('admStuGrade')) $('admStuGrade').value = '';
+          if ($('admStuOptedSubs')) $('admStuOptedSubs').value = '';
+        }
         $('admClassForm').hidden = true;
         renderAdminStudents();
       });
@@ -3361,12 +3382,17 @@
     const cg = $('admClsGroup').value.trim();
     const bn = $('admClsBatch').value.trim();
     const fullName = composeClassLabel(cg, bn, cg);
+    const origName = $('admClsOriginalName').value.trim();
+    if (!origName && ((portalData && portalData.classes) || []).some(c => String(c.name || '').trim().toLowerCase() === fullName.toLowerCase())) {
+      showAlert($('attAdminAlert'), 'error', 'A batch named "' + fullName + '" already exists. Select it from the batch pills above (or click Edit Selected Batch), or give this new batch a distinct name (for example, adding the student name or time slot).');
+      return;
+    }
     const subsVal = ($('admClsDailyOnly') && $('admClsDailyOnly').checked)
       ? DAILY_ATT_SUBJECT
       : $('admClsSubjects').value;
     const res = await runAdminMutation({
       action: 'save_class',
-      originalName: $('admClsOriginalName').value.trim(),
+      originalName: origName,
       classGroup: cg,
       batchName: bn,
       className: fullName,
@@ -6388,17 +6414,29 @@
     pClass = e.target.value;
     pStudentId = '';
     pProfileSub = '__ALL__';
+    pOnlyAbsent = false;
+    pShowAllDates = false;
+    if (window.ASCEND_BASICS_ARENA && typeof window.ASCEND_BASICS_ARENA.unmountAll === 'function') {
+      window.ASCEND_BASICS_ARENA.unmountAll();
+    }
     const nextObj = classes.find(x => x.name === pClass);
     if (pSubject !== '__ALL__' && (!nextObj || nextObj.subjects.indexOf(pSubject) === -1)) {
       pSubject = '__ALL__';
     }
-    rememberSelection(pClass, pSubject === '__ALL__' ? '' : pSubject);
+    if (!portalData || portalData.scopedStudent) {
+      rememberSelection(pClass, pSubject === '__ALL__' ? '' : pSubject);
+    }
     renderParentView();
   });
 
   $('attParentStudentSelect').addEventListener('change', e => {
     pStudentId = e.target.value;
     pProfileSub = '__ALL__';
+    pOnlyAbsent = false;
+    pShowAllDates = false;
+    if (window.ASCEND_BASICS_ARENA && typeof window.ASCEND_BASICS_ARENA.unmountAll === 'function') {
+      window.ASCEND_BASICS_ARENA.unmountAll();
+    }
     renderParentView();
   });
 
@@ -6410,6 +6448,11 @@
   function openStudentProfile(studentId) {
     pStudentId = studentId;
     pProfileSub = pSubject !== '__ALL__' ? pSubject : '__ALL__';
+    pOnlyAbsent = false;
+    pShowAllDates = false;
+    if (window.ASCEND_BASICS_ARENA && typeof window.ASCEND_BASICS_ARENA.unmountAll === 'function') {
+      window.ASCEND_BASICS_ARENA.unmountAll();
+    }
     renderParentView();
     window.scrollTo({top: 0, behavior: 'smooth'});
   }
@@ -7625,10 +7668,24 @@
       : Object.keys(grp.subjects || {}).map(k => ({key: k, label: grp.subjects[k].title}));
 
     if (isFoundation) {
-      // Keep Foundation / Home / 1-Month Tuition strictly focused on the useful Core Basics subjects (Maths, Physics, Chemistry)
-      const coreFiltered = availSubs.filter(s => grp.subjects && grp.subjects[s.key]);
-      availSubs = coreFiltered.length
-        ? coreFiltered
+      // Expand general "Science" registration into both Physics and Chemistry so ICSE 7–9 students never lose either tab
+      const expanded = [];
+      const seenKeys = new Set();
+      availSubs.forEach(s => {
+        if (s.key === 'science') {
+          ['physics', 'chemistry'].forEach(k => {
+            if (grp.subjects && grp.subjects[k] && !seenKeys.has(k)) {
+              seenKeys.add(k);
+              expanded.push({key: k, label: grp.subjects[k].title});
+            }
+          });
+        } else if (grp.subjects && grp.subjects[s.key] && !seenKeys.has(s.key)) {
+          seenKeys.add(s.key);
+          expanded.push({key: s.key, label: grp.subjects[s.key].title});
+        }
+      });
+      availSubs = expanded.length
+        ? expanded
         : Object.keys(grp.subjects || {}).map(k => ({key: k, label: grp.subjects[k].title}));
     }
     if (!availSubs.length) return;
@@ -8241,8 +8298,10 @@
         try {
           window.ASCEND_BASICS_ARENA.mount(container, {
             studentId: stu.id,
+            isPrivateStudent: Boolean(portalData && portalData.scopedStudent),
             loadProgress: loadStuLocalProgress,
             updateProgress: updateStuLocalProgress,
+            getTodayIso: currentTodayIso,
             todayIso: currentTodayIso()
           });
         } catch (e) {}
@@ -8250,6 +8309,8 @@
       try {
         renderStudentStudyLibraryCard(container, cObj, stu, dailyOnly);
       } catch (e) {}
+    } else if (window.ASCEND_BASICS_ARENA && typeof window.ASCEND_BASICS_ARENA.unmountAll === 'function') {
+      window.ASCEND_BASICS_ARENA.unmountAll();
     }
 
     // 4. Compact Filterable Attendance Log (Recent 8 by Default on Screen + "Absent Only" Filter!)
