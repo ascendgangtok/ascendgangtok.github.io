@@ -6498,7 +6498,7 @@
   }
 
   function loadStuLocalProgress(stuId) {
-    const base = {revised: {}, targets: {}, chapterChecks: {}, testSlips: {}};
+    const base = {revised: {}, targets: {}, chapterChecks: {}, testSlips: {}, arena: {}};
     if (!stuId) return base;
     try {
       const raw = localStorage.getItem(STORAGE_MY_ASCEND_PROGRESS);
@@ -6509,7 +6509,8 @@
           revised: (entry.revised && typeof entry.revised === 'object') ? entry.revised : {},
           targets: (entry.targets && typeof entry.targets === 'object') ? entry.targets : {},
           chapterChecks: (entry.chapterChecks && typeof entry.chapterChecks === 'object') ? entry.chapterChecks : {},
-          testSlips: (entry.testSlips && typeof entry.testSlips === 'object') ? entry.testSlips : {}
+          testSlips: (entry.testSlips && typeof entry.testSlips === 'object') ? entry.testSlips : {},
+          arena: (entry.arena && typeof entry.arena === 'object') ? entry.arena : {}
         });
       }
     } catch (e) {}
@@ -8234,8 +8235,18 @@
     // 3. Unified Flat Test Marks Card (Visible Right Near the Top — No 4-Page Scroll!)
     renderStudentFlatMarksCard(container, cObj, stu, dailyOnly, stuMarks);
 
-    // In Clean Foundation Mode (ICSE Classes 7, 8 & 9), surface Core Basics right below Marks for immediate uncluttered access!
+    // In Clean Foundation Mode (ICSE Classes 7, 8 & 9), surface Basics Rhythm Challenge + Core Basics right below Marks for immediate uncluttered engagement!
     if (isFoundationMode) {
+      if (window.ASCEND_BASICS_ARENA && typeof window.ASCEND_BASICS_ARENA.mount === 'function') {
+        try {
+          window.ASCEND_BASICS_ARENA.mount(container, {
+            studentId: stu.id,
+            loadProgress: loadStuLocalProgress,
+            updateProgress: updateStuLocalProgress,
+            todayIso: currentTodayIso()
+          });
+        } catch (e) {}
+      }
       try {
         renderStudentStudyLibraryCard(container, cObj, stu, dailyOnly);
       } catch (e) {}
