@@ -263,6 +263,7 @@
   let pFbSender = 'Parent';
   let pFbDraftByStu = Object.create(null);
   let pFocusSubByStu = Object.create(null);
+  let pPinnedRevKeyByStu = Object.create(null);
   let pChartSubByStu = Object.create(null);
   let pChartPointByStu = Object.create(null);
   let pLibSubByStu = Object.create(null);
@@ -6461,19 +6462,22 @@
   }
 
   function loadStuLocalProgress(stuId) {
-    if (!stuId) return {revised: {}, targets: {}};
+    const base = {revised: {}, targets: {}, chapterChecks: {}, testSlips: {}};
+    if (!stuId) return base;
     try {
       const raw = localStorage.getItem(STORAGE_MY_ASCEND_PROGRESS);
       const parsed = raw ? JSON.parse(raw) : null;
       const entry = parsed && parsed.byStudent && parsed.byStudent[stuId];
       if (entry && typeof entry === 'object') {
-        return {
+        return Object.assign({}, entry, {
           revised: (entry.revised && typeof entry.revised === 'object') ? entry.revised : {},
-          targets: (entry.targets && typeof entry.targets === 'object') ? entry.targets : {}
-        };
+          targets: (entry.targets && typeof entry.targets === 'object') ? entry.targets : {},
+          chapterChecks: (entry.chapterChecks && typeof entry.chapterChecks === 'object') ? entry.chapterChecks : {},
+          testSlips: (entry.testSlips && typeof entry.testSlips === 'object') ? entry.testSlips : {}
+        });
       }
     } catch (e) {}
-    return {revised: {}, targets: {}};
+    return base;
   }
 
   function updateStuLocalProgress(stuId, mutator) {
@@ -6685,6 +6689,55 @@
     };
   }
 
+  function computeWccExamReadinessText(cObj) {
+    const cat = window.ASCEND_LEARNING_CATALOG;
+    if (!cat || !cat.EXAM_SCHEDULE_2027 || !cObj) return '';
+    const bName = String(cObj.name || '');
+    if (!/winter\s*crash|crash\s*course|\bwcc\b/i.test(bName)) return '';
+    const todayIso = currentTodayIso();
+    const sched = cat.EXAM_SCHEDULE_2027;
+    if (!todayIso || todayIso > sched.wccSessionEndIso) return '';
+
+    const parts = todayIso.split('-').map(Number);
+    if (parts.length !== 3 || !parts[0]) return '';
+    const curUtc = new Date(Date.UTC(parts[0], parts[1] - 1, parts[2]));
+    const mockStartParts = sched.wccMockStartIso.split('-').map(Number);
+    const mockStartUtc = new Date(Date.UTC(mockStartParts[0], mockStartParts[1] - 1, mockStartParts[2]));
+    const diffDays = Math.round((mockStartUtc.getTime() - curUtc.getTime()) / 86400000);
+
+    if (todayIso >= sched.wccMockStartIso && todayIso <= sched.wccMockEndIso) {
+      return 'Full-Syllabus Mock Examination Week (4–8 Feb) is underway — review your formula sheet and step-marking checklist before each paper.';
+    }
+    if (diffDays < 0) {
+      return 'Final Crash Course Revision Days — review marked mock scripts and board traps.';
+    }
+
+    // Find next Monday (1) or Saturday (6) before 4 Feb 2027
+    let nextWeeklyLabel = '';
+    for (let add = 0; add <= 7; add++) {
+      const probe = new Date(curUtc.getTime() + add * 86400000);
+      const probeIso = probe.toISOString().slice(0, 10);
+      if (probeIso >= sched.wccMockStartIso) break;
+      const dow = probe.getUTCDay();
+      if (sched.wccWeeklyTestDays.indexOf(dow) !== -1) {
+        const dayStr = DAYS_SHORT[dow] + ', ' + probe.getUTCDate() + ' ' + MONTHS_SHORT[probe.getUTCMonth()];
+        nextWeeklyLabel = add === 0 ? ('Today (' + dayStr + ')') : (add === 1 ? ('Tomorrow (' + dayStr + ')') : dayStr);
+        break;
+      }
+    }
+
+    const mockCountdown = 'Full-Syllabus Mocks: 4–8 Feb' + (diffDays > 0 ? (' (' + diffDays + (diffDays === 1 ? ' day' : ' days') + ')') : '');
+    return nextWeeklyLabel
+      ? ('Next weekly chapter test: ' + nextWeeklyLabel + ' \u00b7 ' + mockCountdown)
+      : mockCountdown;
+  }
+
+  function formatChapterActionLabel(ch) {
+    if (!ch) return 'Open Study Notes';
+    if (ch.notesLabel) return 'Open ' + ch.num + ' ' + ch.notesLabel;
+    return 'Read ' + ch.num + ' Notes';
+  }
+
   function renderStudentWeeklyFocusCard(container, cObj, stu, dailyOnly, stuSubjects, batchRecords, stuMarks) {
     const cat = window.ASCEND_LEARNING_CATALOG;
     if (!cat || !stu) return;
@@ -6695,6 +6748,7 @@
     const stuSubList = cat.extractStudentSubjects(cObj, stu, dailyOnly);
     const localProg = loadStuLocalProgress(stu.id);
     const analytics = computeStudentMarksAnalytics(cObj, stu, dailyOnly, stuSubjects, stuMarks);
+    const pinnedRevKey = pPinnedRevKeyByStu[stu.id] || '';
 
     const recentAbsences = (batchRecords || [])
       .filter(r => r.absentIds && r.absentIds.indexOf(stu.id) !== -1)
@@ -6708,7 +6762,7 @@
       const r = recentAbsences[i];
       const res = resolveMissedLessonResource(cObj, stu, dailyOnly, r);
       const revKey = res ? res.revKey : ('abs:' + (r.date || '') + ':' + (r.subject || 'daily'));
-      if (localProg.revised && localProg.revised[revKey] && localProg.revised[revKey].done) continue;
+      if (revKey !== pinnedRevKey && localProg.revised && localProg.revised[revKey] && localProg.revised[revKey].done) continue;
       const sKey = cat.normalizeSubjectKey(r.subject || '');
       const sEntry = (boardCatalog && sKey && boardCatalog.subjects[sKey]) ? boardCatalog.subjects[sKey] : null;
       const topicTitle = (res && res.rawTopic) ? res.topicLabel : (r.subject && !isDailyOnlySubjectName(r.subject) ? r.subject : 'Recent Missed Class');
@@ -6720,35 +6774,43 @@
         subjectKey: sKey,
         subjectLabel: (sEntry && sEntry.title) || r.subject || 'Class Lesson',
         actions: [],
-        doubtPrompt: 'Hello Ascend teachers, I missed ' + (!dailyOnly && r.subject ? r.subject : 'class') + ' on ' + humanDate(r.date) + (res && res.rawTopic ? (' (' + res.rawTopic + ')') : '') + '. Could you guide me on the key concepts or practice questions to cover?'
+        doubtPrompt: 'Topic: Missed ' + (!dailyOnly && r.subject ? r.subject : 'class') + ' on ' + humanDate(r.date) + (res && res.rawTopic ? (' (' + res.rawTopic + ')') : '') + '\nWhat I revised on paper: \nStep or concept where I need help: '
       };
-      if (res && res.url) autoFocus.actions.push({label: res.chapter ? ('Read ' + res.chapter.num + ' Notes') : 'Open Study Notes', url: res.url, primary: true});
+      if (res && res.url) autoFocus.actions.push({label: res.chapter ? formatChapterActionLabel(res.chapter) : 'Open Study Notes', url: res.url, primary: true});
       if (res && res.summaryUrl) autoFocus.actions.push({label: 'Quick Revision', url: res.summaryUrl});
-      if (res && res.practiceUrl) autoFocus.actions.push({label: 'Practise Questions', url: res.practiceUrl});
+      if (res && res.practiceUrl) autoFocus.actions.push({label: (res.chapter && res.chapter.practiceLabel) || 'Practise Questions', url: res.practiceUrl});
       if (res && res.quizUrl && autoFocus.actions.length < 3) autoFocus.actions.push({label: 'Take Quiz', url: res.quizUrl});
       break;
     }
 
-    // Priority 2: Recent actionable teacher remark on a graded test
+    // Priority 2: Recent actionable (non-praise-only) teacher remark on a graded test
     if (!autoFocus && stuMarks && stuMarks.length) {
-      const withRem = stuMarks.find(m => String(m.remarks || '').trim().length >= 4);
+      const withRem = stuMarks.find(m => {
+        const remTxt = String(m.remarks || '').trim();
+        if (remTxt.length < 4) return false;
+        if (cat.isPraiseOnlyRemark && cat.isPraiseOnlyRemark(remTxt)) return false;
+        const rKey = 'rem:' + (m.date || '') + ':' + (m.testName || '');
+        if (rKey !== pinnedRevKey && localProg.revised && localProg.revised[rKey] && localProg.revised[rKey].done) return false;
+        return true;
+      });
       if (withRem) {
         const sKey = cat.normalizeSubjectKey(withRem.subject || '');
         const sEntry = (boardCatalog && sKey && boardCatalog.subjects[sKey]) ? boardCatalog.subjects[sKey] : null;
         const matched = cat.matchChapterByText(boardKey, sKey, (withRem.testName || '') + ' ' + (withRem.remarks || ''));
+        const remTextClean = String(withRem.remarks).trim();
         autoFocus = {
           badge: 'Teacher Guidance',
-          title: (withRem.subject && !isDailyOnlySubjectName(withRem.subject) ? (withRem.subject + ': ') : '') + '“' + String(withRem.remarks).trim() + '”',
+          title: (withRem.subject && !isDailyOnlySubjectName(withRem.subject) ? (withRem.subject + ': ') : '') + '“' + remTextClean + '”',
           why: 'From ' + (withRem.testName || 'your recent test') + (withRem.date ? (' (' + humanDate(withRem.date) + ')') : '') + '. Acting on this feedback before the next test yields quick score gains.',
           revKey: 'rem:' + (withRem.date || '') + ':' + (withRem.testName || ''),
           subjectKey: sKey,
           subjectLabel: (sEntry && sEntry.title) || withRem.subject || 'Test Review',
           actions: [],
-          doubtPrompt: 'Hello Ascend teachers, regarding ' + (withRem.testName || 'my recent test') + (withRem.subject ? (' in ' + withRem.subject) : '') + ', could you recommend 2-3 practice questions to improve on: "' + String(withRem.remarks).trim() + '"?'
+          doubtPrompt: 'Topic: ' + (withRem.testName || 'Recent test') + (withRem.subject ? (' (' + withRem.subject + ')') : '') + ' — "' + remTextClean + '"\nWhat I tried on paper: \nStep where I got stuck: '
         };
         if (matched && matched.chapter) {
-          autoFocus.actions.push({label: 'Read ' + matched.chapter.num + ' Notes', url: matched.chapter.notesUrl || matched.chapter.pdfUrl, primary: true});
-          if (matched.chapter.practiceUrl) autoFocus.actions.push({label: 'Practise Questions', url: matched.chapter.practiceUrl});
+          autoFocus.actions.push({label: formatChapterActionLabel(matched.chapter), url: matched.chapter.notesUrl || matched.chapter.pdfUrl, primary: true});
+          if (matched.chapter.practiceUrl) autoFocus.actions.push({label: matched.chapter.practiceLabel || 'Practise Questions', url: matched.chapter.practiceUrl});
         } else if (sEntry && sEntry.hubLinks && sEntry.hubLinks.length) {
           sEntry.hubLinks.slice(0, 2).forEach((hl, i) => autoFocus.actions.push({label: hl.label, url: hl.url, primary: i === 0}));
         }
@@ -6763,30 +6825,33 @@
       if (pick) {
         const sKey = cat.normalizeSubjectKey(pick.subject);
         const sEntry = (boardCatalog && sKey && boardCatalog.subjects[sKey]) ? boardCatalog.subjects[sKey] : null;
-        const matched = pick.latest ? cat.matchChapterByText(boardKey, sKey, pick.latest.testName) : null;
-        const isHigh = (pick.avgPct || 0) >= 82 && !dipping;
-        autoFocus = {
-          badge: dipping ? 'Rebuild Momentum' : (isHigh ? 'Keep Your Edge' : 'Priority Subject'),
-          title: (isHigh ? ('Aim even higher in ' + pick.subject) : ('Strengthen ' + pick.subject + ' (' + pick.avgPct + '% average)')),
-          why: dipping
-            ? ('Your latest ' + pick.subject + ' test (' + pick.latest.testName + ') was ' + pick.latest.pct + '%. A focused 20-minute revision of the core concepts and worked examples will steady your next score.')
-            : ((sEntry && sEntry.studyTip) || ('Consistent chapter revision and timed practice in ' + pick.subject + ' will lift your overall board readiness.')),
-          revKey: 'sub:' + sKey + ':' + (pick.latest ? pick.latest.date : 'cur'),
-          subjectKey: sKey,
-          subjectLabel: pick.subject,
-          actions: [],
-          doubtPrompt: 'Hello Ascend teachers, I am revising ' + pick.subject + ' this week to improve my test scores. Which topic or question set should I prioritise first?'
-        };
-        if (matched && matched.chapter) {
-          autoFocus.actions.push({label: 'Read ' + matched.chapter.num + ' Notes', url: matched.chapter.notesUrl || matched.chapter.pdfUrl, primary: true});
-          if (matched.chapter.practiceUrl) autoFocus.actions.push({label: 'Practise Questions', url: matched.chapter.practiceUrl});
-        }
-        if (sEntry && sEntry.hubLinks) {
-          sEntry.hubLinks.forEach(hl => {
-            if (autoFocus.actions.length < 3 && !autoFocus.actions.some(a => a.url === hl.url)) {
-              autoFocus.actions.push({label: hl.label, url: hl.url, primary: autoFocus.actions.length === 0});
-            }
-          });
+        const revKey = 'sub:' + sKey + ':' + (pick.latest ? pick.latest.date : 'cur');
+        if (revKey === pinnedRevKey || !(localProg.revised && localProg.revised[revKey] && localProg.revised[revKey].done)) {
+          const matched = pick.latest ? cat.matchChapterByText(boardKey, sKey, pick.latest.testName) : null;
+          const isHigh = (pick.avgPct || 0) >= 82 && !dipping;
+          autoFocus = {
+            badge: dipping ? 'Rebuild Momentum' : (isHigh ? 'Keep Your Edge' : 'Priority Subject'),
+            title: (isHigh ? ('Aim even higher in ' + pick.subject) : ('Strengthen ' + pick.subject + ' (' + pick.avgPct + '% average)')),
+            why: dipping
+              ? ('Your latest ' + pick.subject + ' test (' + pick.latest.testName + ') was ' + pick.latest.pct + '%. A focused 20-minute revision of the core concepts and worked examples will steady your next score.')
+              : ((sEntry && sEntry.studyTip) || ('Consistent chapter revision and timed practice in ' + pick.subject + ' will lift your overall board readiness.')),
+            revKey: revKey,
+            subjectKey: sKey,
+            subjectLabel: pick.subject,
+            actions: [],
+            doubtPrompt: 'Topic: ' + pick.subject + (pick.latest ? (' (' + pick.latest.testName + ')') : '') + '\nWhat I tried on paper: \nStep where I got stuck: '
+          };
+          if (matched && matched.chapter) {
+            autoFocus.actions.push({label: formatChapterActionLabel(matched.chapter), url: matched.chapter.notesUrl || matched.chapter.pdfUrl, primary: true});
+            if (matched.chapter.practiceUrl) autoFocus.actions.push({label: matched.chapter.practiceLabel || 'Practise Questions', url: matched.chapter.practiceUrl});
+          }
+          if (sEntry && sEntry.hubLinks) {
+            sEntry.hubLinks.forEach(hl => {
+              if (autoFocus.actions.length < 3 && !autoFocus.actions.some(a => a.url === hl.url)) {
+                autoFocus.actions.push({label: hl.label, url: hl.url, primary: autoFocus.actions.length === 0});
+              }
+            });
+          }
         }
       }
     }
@@ -6809,11 +6874,11 @@
         subjectKey: subItem.key,
         subjectLabel: subItem.label,
         actions: actions,
-        doubtPrompt: 'Hello Ascend teachers, I would like guidance or extra practice questions in ' + subItem.label + '.'
+        doubtPrompt: 'Topic: ' + subItem.label + '\nWhat I tried on paper: \nStep where I got stuck: '
       };
     }
 
-    // Priority 5: Latest attended class lesson with a recorded topic (avoids repeating generic Exam Strategy!)
+    // Priority 5: Latest attended class lesson with a recorded topic
     if (!autoFocus && batchRecords && batchRecords.length) {
       const sortedAttended = batchRecords
         .filter(r => !r.absentIds || r.absentIds.indexOf(stu.id) === -1)
@@ -6825,7 +6890,7 @@
         if (!topicTxt) continue;
         const res = resolveMissedLessonResource(cObj, stu, dailyOnly, r);
         const revKey = 'cls:' + (r.date || '') + ':' + (r.subject || 'daily');
-        if (localProg.revised && localProg.revised[revKey] && localProg.revised[revKey].done) continue;
+        if (revKey !== pinnedRevKey && localProg.revised && localProg.revised[revKey] && localProg.revised[revKey].done) continue;
         const sKey = cat.normalizeSubjectKey(r.subject || '');
         const sEntry = (boardCatalog && sKey && boardCatalog.subjects[sKey]) ? boardCatalog.subjects[sKey] : null;
         autoFocus = {
@@ -6836,11 +6901,11 @@
           subjectKey: sKey,
           subjectLabel: (sEntry && sEntry.title) || r.subject || 'Recent Lesson',
           actions: [],
-          doubtPrompt: 'Hello Ascend teachers, I was revising our ' + humanDate(r.date) + ' lesson on "' + topicTxt + '" and have a question:'
+          doubtPrompt: 'Topic: ' + topicTxt + ' (' + humanDate(r.date) + ')\nWhat I tried on paper: \nStep where I got stuck: '
         };
-        if (res && res.url) autoFocus.actions.push({label: res.chapter ? ('Read ' + res.chapter.num + ' Notes') : 'Open Study Notes', url: res.url, primary: true});
+        if (res && res.url) autoFocus.actions.push({label: res.chapter ? formatChapterActionLabel(res.chapter) : 'Open Study Notes', url: res.url, primary: true});
         if (res && res.summaryUrl) autoFocus.actions.push({label: 'Quick Revision', url: res.summaryUrl});
-        if (res && res.practiceUrl) autoFocus.actions.push({label: 'Practise Questions', url: res.practiceUrl});
+        if (res && res.practiceUrl) autoFocus.actions.push({label: (res.chapter && res.chapter.practiceLabel) || 'Practise Questions', url: res.practiceUrl});
         if (res && res.quizUrl && autoFocus.actions.length < 3) autoFocus.actions.push({label: 'Take Quiz', url: res.quizUrl});
         break;
       }
@@ -6859,6 +6924,16 @@
     }
 
     const card = el('div', 'att-card att-focus-card no-print');
+    const examReadiness = computeWccExamReadinessText(cObj);
+    if (examReadiness) {
+      const schedBar = el('div', 'att-exam-strip');
+      schedBar.append(
+        el('span', 'att-exam-strip-tag', 'Upcoming Schedule'),
+        el('span', 'att-exam-strip-text', examReadiness)
+      );
+      card.append(schedBar);
+    }
+
     const head = el('div', 'att-focus-head');
     const left = el('div', '');
     const kicker = el('div', 'att-focus-kicker');
@@ -6879,6 +6954,7 @@
       autoBtn.type = 'button';
       autoBtn.addEventListener('click', () => {
         pFocusSubByStu[stu.id] = '__AUTO__';
+        pPinnedRevKeyByStu[stu.id] = '';
         renderStudentCompleteProfile(cObj, stu);
       });
       switcher.append(autoBtn);
@@ -6888,6 +6964,7 @@
         b.type = 'button';
         b.addEventListener('click', () => {
           pFocusSubByStu[stu.id] = sItem.key;
+          pPinnedRevKeyByStu[stu.id] = '';
           renderStudentCompleteProfile(cObj, stu);
         });
         switcher.append(b);
@@ -6927,6 +7004,11 @@
       mainCb.type = 'checkbox';
       mainCb.checked = Boolean(revState.done);
       mainCb.addEventListener('change', () => {
+        if (mainCb.checked) {
+          pPinnedRevKeyByStu[stu.id] = activeFocus.revKey;
+        } else if (pPinnedRevKeyByStu[stu.id] === activeFocus.revKey) {
+          pPinnedRevKeyByStu[stu.id] = '';
+        }
         updateStuLocalProgress(stu.id, cur => {
           const prev = cur.revised[activeFocus.revKey] || {};
           cur.revised[activeFocus.revKey] = {
@@ -7059,6 +7141,84 @@
       }
       chartBox.append(chartTop);
 
+      function appendRemarkAndSlipReflection(parentBox, testObj) {
+        if (!testObj) return;
+        const cat = window.ASCEND_LEARNING_CATALOG;
+        if (testObj.remarks) {
+          const isPraise = Boolean(cat && cat.isPraiseOnlyRemark && cat.isPraiseOnlyRemark(testObj.remarks));
+          const remBar = el('div', 'att-chart-remark' + (isPraise ? ' is-praise' : ''));
+          remBar.append(el('b', '', isPraise ? 'Teacher Encouragement: ' : 'Teacher Note: '), document.createTextNode(testObj.remarks));
+          parentBox.append(remBar);
+        }
+
+        const isPrivateStudent = Boolean(portalData && portalData.scopedStudent);
+        const reasons = (cat && Array.isArray(cat.POST_TEST_SLIP_REASONS)) ? cat.POST_TEST_SLIP_REASONS : [];
+        if (isPrivateStudent && reasons.length && Number.isFinite(testObj.pct) && testObj.pct < 95) {
+          const localProg = loadStuLocalProgress(stu.id);
+          const slipKey = (testObj.subject || '') + '|' + (testObj.testName || '') + '|' + (testObj.date || '');
+          const chosenReasonId = (localProg.testSlips && localProg.testSlips[slipKey]) || '';
+
+          const slipBox = el('div', 'att-slip-box');
+          const slipHead = el('div', 'att-slip-head');
+          slipHead.append(
+            el('span', 'att-slip-title', 'Where did marks slip on ' + testObj.testName + '?'),
+            el('span', 'att-rev-saved-tag', 'Private on this device')
+          );
+          slipBox.append(slipHead);
+
+          const chipsWrap = el('div', 'att-slip-chips');
+          reasons.forEach(rs => {
+            const active = chosenReasonId === rs.id;
+            const btn = el('button', 'att-slip-chip' + (active ? ' is-active' : ''), rs.label);
+            btn.type = 'button';
+            btn.addEventListener('click', () => {
+              updateStuLocalProgress(stu.id, cur => {
+                if (cur.testSlips[slipKey] === rs.id) {
+                  delete cur.testSlips[slipKey];
+                } else {
+                  cur.testSlips[slipKey] = rs.id;
+                }
+              });
+              renderStudentCompleteProfile(cObj, stu);
+            });
+            chipsWrap.append(btn);
+          });
+          slipBox.append(chipsWrap);
+
+          const activeReason = reasons.find(r => r.id === chosenReasonId);
+          if (activeReason) {
+            const tipP = el('p', 'att-slip-tip');
+            tipP.append(el('b', '', 'Next-test habit: '), document.createTextNode(activeReason.tip));
+            slipBox.append(tipP);
+          }
+
+          // Surface recurring pattern once 2+ tests share a reflection reason
+          const allSlipVals = Object.values(localProg.testSlips || {}).filter(Boolean);
+          if (allSlipVals.length >= 2) {
+            const counts = Object.create(null);
+            allSlipVals.forEach(v => { counts[v] = (counts[v] || 0) + 1; });
+            let topId = '';
+            let topCount = 0;
+            Object.keys(counts).forEach(k => {
+              if (counts[k] > topCount) { topId = k; topCount = counts[k]; }
+            });
+            if (topCount >= 2) {
+              const topReason = reasons.find(r => r.id === topId);
+              if (topReason) {
+                const pat = el('div', 'att-slip-pattern');
+                pat.append(
+                  el('b', '', 'Pattern noticed: '),
+                  document.createTextNode('“' + topReason.label + '” appeared in ' + topCount + ' of your ' + allSlipVals.length + ' test reflections — check this first before handing in your next paper.')
+                );
+                slipBox.append(pat);
+              }
+            }
+          }
+
+          parentBox.append(slipBox);
+        }
+      }
+
       if (chosenSummary.count === 1) {
         const onlyTest = chosenSummary.latest;
         const singleDet = el('div', 'att-chart-detail');
@@ -7071,11 +7231,7 @@
         singleDet.append(leftInfo, makeMarksBadge(onlyTest.rawScore, onlyTest.rawMax));
         chartBox.append(singleDet);
 
-        if (onlyTest.remarks) {
-          const remBar = el('div', 'att-chart-remark');
-          remBar.append(el('b', '', 'Teacher Note: '), document.createTextNode(onlyTest.remarks));
-          chartBox.append(remBar);
-        }
+        appendRemarkAndSlipReflection(chartBox, onlyTest);
 
         const hintLine = el('p', 'att-help-line', 'Your visual score trendline will appear here automatically once a second test is graded.');
         hintLine.style.marginTop = '8px';
@@ -7249,11 +7405,7 @@
           detBar.append(leftInfo, rightScore);
           chartBox.append(detBar);
 
-          if (selTest.remarks) {
-            const remBar = el('div', 'att-chart-remark');
-            remBar.append(el('b', '', 'Teacher Note: '), document.createTextNode(selTest.remarks));
-            chartBox.append(remBar);
-          }
+          appendRemarkAndSlipReflection(chartBox, selTest);
         }
       }
 
@@ -7491,9 +7643,33 @@
     }
 
     const chapters = (sEntry && Array.isArray(sEntry.chapters)) ? sEntry.chapters : [];
+    const isPrivateStudent = Boolean(portalData && portalData.scopedStudent);
     if (chapters.length > 0) {
       const listWrap = el('div', '');
       let curQuery = String(pLibFilterByStu[stu.id] || '');
+      const progBar = isPrivateStudent ? el('div', 'att-lib-progress-bar') : null;
+
+      function updateChapterProgressHeader() {
+        if (!progBar) return;
+        const lp = loadStuLocalProgress(stu.id);
+        let revCount = 0;
+        let pracCount = 0;
+        chapters.forEach(ch => {
+          const ck = boardKey + ':' + activeItem.key + ':' + ch.num;
+          const st = lp.chapterChecks && lp.chapterChecks[ck];
+          if (st && st.rev) revCount++;
+          if (st && st.prac) pracCount++;
+        });
+        progBar.replaceChildren(
+          el('span', 'att-lib-progress-counts', pracCount + ' of ' + chapters.length + ' chapters practised on paper \u00b7 ' + revCount + ' revised'),
+          el('span', 'att-rev-saved-tag', 'Saved on this device')
+        );
+      }
+
+      if (progBar) {
+        updateChapterProgressHeader();
+        card.append(progBar);
+      }
 
       if (chapters.length > 5) {
         const searchInp = document.createElement('input');
@@ -7515,6 +7691,7 @@
       function renderChapterRows() {
         rowsBox.replaceChildren();
         moreWrap.replaceChildren();
+        const localProg = isPrivateStudent ? loadStuLocalProgress(stu.id) : null;
         const q = curQuery.trim().toLowerCase();
         const filtered = !q
           ? chapters
@@ -7539,6 +7716,37 @@
             el('span', 'att-lib-ch-num', ch.num),
             el('span', 'att-lib-ch-title', ch.title)
           );
+
+          const rightWrap = el('div', 'att-lib-ch-right');
+          if (isPrivateStudent) {
+            const chKey = boardKey + ':' + activeItem.key + ':' + ch.num;
+            const st = (localProg && localProg.chapterChecks && localProg.chapterChecks[chKey]) || {rev: false, prac: false};
+            const checksBox = el('div', 'att-ch-checks');
+
+            [
+              {field: 'rev', label: 'Revised', title: 'Revised chapter notes and key formulas'},
+              {field: 'prac', label: 'Practised', title: 'Solved practice questions with pen and paper'}
+            ].forEach(item => {
+              const lbl = el('label', 'att-ch-check' + (st[item.field] ? ' is-done' : ''));
+              lbl.title = item.title;
+              const cb = document.createElement('input');
+              cb.type = 'checkbox';
+              cb.checked = Boolean(st[item.field]);
+              cb.addEventListener('change', () => {
+                updateStuLocalProgress(stu.id, cur => {
+                  const prev = cur.chapterChecks[chKey] || {rev: false, prac: false};
+                  prev[item.field] = cb.checked;
+                  cur.chapterChecks[chKey] = prev;
+                });
+                lbl.classList.toggle('is-done', cb.checked);
+                updateChapterProgressHeader();
+              });
+              lbl.append(cb, el('span', '', item.label));
+              checksBox.append(lbl);
+            });
+            rightWrap.append(checksBox);
+          }
+
           const links = el('div', 'att-lib-ch-links');
           if (ch.notesUrl) {
             const a = document.createElement('a');
@@ -7546,7 +7754,7 @@
             a.href = ch.notesUrl;
             a.target = '_blank';
             a.rel = 'noopener';
-            a.textContent = ch.summaryUrl ? 'Notes' : 'Open PDF';
+            a.textContent = ch.notesLabel || (ch.summaryUrl ? 'Notes' : 'Open PDF');
             links.append(a);
           }
           if (ch.summaryUrl) {
@@ -7564,7 +7772,16 @@
             a.href = ch.practiceUrl;
             a.target = '_blank';
             a.rel = 'noopener';
-            a.textContent = 'Practice';
+            a.textContent = ch.practiceLabel || 'Practice';
+            links.append(a);
+          }
+          if (ch.keyUrl) {
+            const a = document.createElement('a');
+            a.className = 'att-lib-mini-link';
+            a.href = ch.keyUrl;
+            a.target = '_blank';
+            a.rel = 'noopener';
+            a.textContent = 'Solved Key';
             links.append(a);
           }
           if (ch.quizUrl) {
@@ -7584,7 +7801,8 @@
             a.textContent = 'PDF';
             links.append(a);
           }
-          r.append(info, links);
+          rightWrap.append(links);
+          r.append(info, rightWrap);
           rowsBox.append(r);
         });
 
@@ -8199,10 +8417,16 @@
 
     const topics = [
       {label: 'Feedback', placeholder: 'Share your feedback or suggestion with Ascend...'},
-      {label: 'Academic Help', placeholder: 'Which subject or topic needs extra help or practice?'},
+      {label: 'Academic Help', placeholder: 'Topic / Question:\nWhat I tried on paper:\nStep where I got stuck:'},
       {label: 'Absence / Leave Note', placeholder: 'Mention the date(s) and reason for absence...'},
       {label: 'Appreciation', placeholder: 'Write an encouraging note for our teachers...'}
     ];
+
+    const cloudFeedback = hasCloudFeedbackSupport();
+    const penTip = el('p', 'att-fb-pen-tip', cloudFeedback
+      ? 'Pen-first tip: Mention the step you tried on paper. To attach a photo of your notebook working, tap “Or send on WhatsApp →” below.'
+      : 'Pen-first tip: Mention the step you tried on paper — you can attach a photo of your notebook working directly in WhatsApp.');
+    penTip.hidden = pFbCategory !== 'Academic Help';
 
     const topicsRow = el('div', 'att-fb-topics');
     topics.forEach(tp => {
@@ -8211,6 +8435,7 @@
       chip.addEventListener('click', () => {
         pFbCategory = tp.label;
         ta.placeholder = tp.placeholder;
+        penTip.hidden = pFbCategory !== 'Academic Help';
         topicsRow.querySelectorAll('.att-fb-chip').forEach(c => c.classList.toggle('is-active', c.textContent === tp.label));
         updateSecondaryHref();
       });
@@ -8236,7 +8461,6 @@
     alertBox.hidden = true;
     alertBox.style.marginTop = '12px';
 
-    const cloudFeedback = hasCloudFeedbackSupport();
     const actions = el('div', 'att-fb-actions');
     const secondaryLink = document.createElement('a');
     secondaryLink.className = 'att-link-btn';
@@ -8287,7 +8511,7 @@
     submitBtn.id = 'attStudentFeedbackSubmit';
     actions.append(secondaryLink, submitBtn);
 
-    form.append(ta, actions, alertBox);
+    form.append(ta, penTip, actions, alertBox);
     form.addEventListener('submit', async ev => {
       ev.preventDefault();
       if (busy) return;

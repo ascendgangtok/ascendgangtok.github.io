@@ -54,6 +54,7 @@
 <nav class="notes-toc no-print" aria-label="Chapter contents">
 <h2>On this page</h2>
 <ol>
+<li><a href="#exam-card">60-Second Exam Card</a></li>
 <li><a href="#introduction">Introduction</a></li>
 <li><a href="#similar-figures">Similar Figures</a></li>
 <li><a href="#bpt">Basic Proportionality Theorem (Thales Theorem)</a></li>
@@ -64,6 +65,39 @@
 </nav>
 
 <article class="notes-article reveal">
+
+<section class="exam-card" id="exam-card" aria-label="60-Second Exam Card">
+<div class="exam-card-head">
+<div><span class="exam-card-kicker">CBSE 2026–27 · Quick Board Revision</span><h2>60-Second Exam Card: Triangles</h2></div>
+</div>
+<div class="exam-card-grid">
+<div class="exam-card-col">
+<h3>Core Theorems &amp; Criteria (2026–27)</h3>
+<ul>
+<li><strong>BPT (Thales Theorem):</strong> In ΔABC, if DE ∥ BC, then <strong>AD / DB = AE / EC</strong> (and AD / AB = AE / AC).</li>
+<li><strong>Converse of BPT:</strong> If AD / DB = AE / EC, then <strong>DE ∥ BC</strong>.</li>
+<li><strong>Similarity Criteria:</strong> <strong>AA</strong> (or AAA), <strong>SSS</strong>, and <strong>SAS</strong> (equal angle must be <em>included</em> between the two proportional sides).</li>
+<li><strong>2026–27 Scope Note:</strong> Areas of similar triangles and Pythagoras theorem proof are excluded.</li>
+</ul>
+</div>
+<div class="exam-card-col">
+<h3>3 Classic Board Traps</h3>
+<ul>
+<li><strong>DE / BC ratio trap:</strong> Never write AD / DB = DE / BC! Because DE and BC are full sides of ΔADE and ΔABC, you must use <strong>AD / AB = AE / AC = DE / BC</strong>.</li>
+<li><strong>Non-included SAS trap:</strong> SAS holds ONLY when the equal angle sits strictly between the two sides being compared.</li>
+<li><strong>Vertex order mismatch:</strong> ΔABC ~ ΔDEF requires A ↔ D, B ↔ E, C ↔ F in exact order.</li>
+</ul>
+</div>
+</div>
+<div class="exam-card-recall">
+<strong>Cover &amp; Recall (Test Yourself Before Reading)</strong>
+<ol>
+<li>Name the two constructions drawn inside ΔABC at the start of the BPT proof.</li>
+<li>Why are all squares similar, whereas two arbitrary rectangles need not be similar?</li>
+<li>If ΔABC ~ ΔPQR, write all three equal side ratios directly from the letter order without drawing a figure.</li>
+</ol>
+</div>
+</section>
 
 <h2 id="introduction">Introduction</h2>
 <p>You have worked with congruent figures before, figures that have exactly the same shape and the same size, like two copies of the same photograph. In this chapter we look at <strong>similar</strong> figures. Similar figures have the same shape but not necessarily the same size. For example, all circles are similar, all squares are similar, and all equilateral triangles are similar. Two congruent figures are always similar, but two similar figures need not be congruent. This chapter focuses on similar triangles, the Basic Proportionality Theorem and the criteria used to prove two triangles similar.</p>
@@ -88,6 +122,36 @@
 <p>In ΔABC, if DE || BC with D on AB and E on AC, then</p>
 <p class="notes-formula">AD/DB = AE/EC</p>
 </div>
+
+<figure class="exam-diagram-box" aria-label="Basic Proportionality Theorem diagram in triangle ABC">
+<svg viewBox="0 0 560 205" width="560" height="205" role="img" aria-label="Triangle ABC with line DE parallel to base BC intersecting AB at D and AC at E, plus BPT proof altitudes DM and EN.">
+  <g font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="13" fill="#111827" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Triangle ABC: A(190,22), B(75,178), C(325,178); D45% down AB => D(138.25,92.2), E45% down AC => E(250.75,92.2) -->
+    <polygon points="190,22 75,178 325,178" fill="#fff" stroke="#111827" stroke-width="2"/>
+    <!-- Construction lines BE, CD, EN, DM dashed -->
+    <line x1="75" y1="178" x2="250.8" y2="92.2" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="4,3"/>
+    <line x1="325" y1="178" x2="138.3" y2="92.2" stroke="#94a3b8" stroke-width="1.2" stroke-dasharray="4,3"/>
+    <!-- Parallel segment DE -->
+    <line x1="138.3" y1="92.2" x2="250.8" y2="92.2" stroke="#ef1c24" stroke-width="2.2"/>
+    <!-- Parallel arrowheads on DE and BC -->
+    <path d="M191 88 L198 92.2 L191 96.4" fill="none" stroke="#ef1c24" stroke-width="1.8"/>
+    <path d="M196 173.8 L203 178 L196 182.2" fill="none" stroke="#111827" stroke-width="1.8"/>
+    <!-- Vertex labels -->
+    <text x="190" y="15" text-anchor="middle" font-weight="700">A</text>
+    <text x="61" y="183" font-weight="700">B</text>
+    <text x="333" y="183" font-weight="700">C</text>
+    <text x="122" y="95" font-weight="700" fill="#be123c">D</text>
+    <text x="259" y="95" font-weight="700" fill="#be123c">E</text>
+    <!-- Right callout box -->
+    <rect x="358" y="48" width="184" height="106" rx="9" fill="#fffafa" stroke="#e5cfd1" stroke-width="1.4"/>
+    <text x="450" y="72" text-anchor="middle" font-weight="700" fill="#be123c">DE ∥ BC in ΔABC</text>
+    <text x="450" y="98" text-anchor="middle" font-weight="700">BPT: AD / DB = AE / EC</text>
+    <text x="450" y="122" text-anchor="middle" font-size="12" fill="#334155">Full sides (ΔADE ~ ΔABC):</text>
+    <text x="450" y="140" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1e293b">AD / AB = AE / AC = DE / BC</text>
+  </g>
+</svg>
+<figcaption class="exam-diagram-caption">Keep the two ratios distinct: use <strong>AD / DB = AE / EC</strong> for split side segments, and <strong>AD / AB = DE / BC</strong> whenever base <strong>DE</strong> is involved.</figcaption>
+</figure>
 <p><strong>Idea of the proof (as in NCERT).</strong> Join BE and CD, and draw DM ⊥ AC and EN ⊥ AB. Triangles ADE and BDE share the same altitude from E to AB, and triangles ADE and CDE share the same altitude from D to AC. Using area = ½ × base × height:</p>
 <p class="notes-formula">ar(ADE)/ar(BDE) = AD/DB &nbsp; and &nbsp; ar(ADE)/ar(CDE) = AE/EC</p>
 <p>But ΔBDE and ΔCDE are on the same base DE and between the same parallels DE and BC, so ar(BDE) = ar(CDE). So AD/DB = AE/EC.</p>
@@ -158,16 +222,79 @@
 <li><strong>Similar figures</strong> have the same shape but not necessarily the same size. Two similar polygons have equal corresponding angles and proportional corresponding sides.</li>
 <li><strong>Basic Proportionality Theorem (Thales Theorem):</strong> if a line parallel to one side of a triangle meets the other two sides, it divides them in the same ratio. Its converse lets us prove a line is parallel by checking the ratios.</li>
 <li><strong>Criteria for similarity of triangles:</strong> AAA (and so AA), SSS, and SAS. For SAS the equal angle must be the included angle between the proportional sides.</li>
-<li><strong>Areas of similar triangles:</strong> ar(ABC)/ar(PQR) = AB<sup>2</sup>/PQ<sup>2</sup> = BC<sup>2</sup>/QR<sup>2</sup> = CA<sup>2</sup>/RP<sup>2</sup>.</li>
 </ul>
 
 <h2 id="practice">Practice Questions</h2>
+<p class="pen-first-banner no-print"><b>Pen-First Board Practice:</b> Draw a neat labelled triangle on paper and state the theorem or similarity criterion in brackets on every proof step before opening the marking guide.</p>
 <ol class="practice-list">
-<li>In ΔABC, DE || BC with AD = 1.5 cm, DB = 3 cm and AE = 2 cm. Find EC.</li>
-<li>In ΔABC, D and E lie on AB and AC such that AD = 4 cm, DB = 4.5 cm, AE = 8 cm and EC = 9 cm. Check whether DE || BC.</li>
-<li>State and prove the Basic Proportionality Theorem (Thales Theorem).</li>
-<li>In ΔABC and ΔDEF, AB = 6 cm, BC = 8 cm, CA = 9 cm and DE = 9 cm, EF = 12 cm, FD = 13.5 cm. Are the triangles similar? If so, name the similarity criterion and write the correspondence.</li>
-<li>ΔABC ~ ΔPQR with AB = 3 cm and PQ = 4.5 cm. If ar(ΔABC) = 18 cm<sup>2</sup>, find ar(ΔPQR).</li>
+<li>In ΔABC, DE || BC with AD = 1.5 cm, DB = 3 cm and AE = 2 cm. Find EC. <span class="practice-q-meta">2 Marks</span>
+<div class="practice-drawers no-print">
+<details class="practice-hint"><summary>Show First Step / Hint</summary><div class="practice-drawer-body">Since DE ∥ BC, apply the Basic Proportionality Theorem: AD / DB = AE / EC.</div></details>
+<details class="practice-marking"><summary>I Wrote It on Paper — Mark My Answer (Ascend Marking Guide · CBSE 2027 Pattern)</summary><div class="practice-drawer-body">
+<span class="step-mark-guide-tag">Tick each step present in your written answer</span>
+<ul class="step-mark-list">
+<li><label class="step-mark-label"><input type="checkbox" data-step-pts="1"><span>Stated BPT for DE ∥ BC: <strong>AD / DB = AE / EC</strong>.</span><span class="step-mark-pts">1 mark</span></label></li>
+<li><label class="step-mark-label"><input type="checkbox" data-step-pts="1"><span>Substituted 1.5 / 3 = 2 / EC ⟹ 1/2 = 2 / EC ⟹ <strong>EC = 4 cm</strong>.</span><span class="step-mark-pts">1 mark</span></label></li>
+</ul>
+<div class="step-mark-footer"><span class="step-mark-tally" data-step-tally>Your self-mark: 0 / 2 marks</span><span class="step-mark-trap">Watch out: Always cite "(By BPT)" and include the unit cm.</span></div>
+</div></details>
+</div>
+</li>
+<li>In ΔABC, D and E lie on AB and AC such that AD = 4 cm, DB = 4.5 cm, AE = 8 cm and EC = 9 cm. Check whether DE || BC. <span class="practice-q-meta">2 Marks</span>
+<div class="practice-drawers no-print">
+<details class="practice-hint"><summary>Show First Step / Hint</summary><div class="practice-drawer-body">Calculate AD / DB and AE / EC separately in simplest fraction form, then compare them using the Converse of BPT.</div></details>
+<details class="practice-marking"><summary>I Wrote It on Paper — Mark My Answer (Ascend Marking Guide · CBSE 2027 Pattern)</summary><div class="practice-drawer-body">
+<span class="step-mark-guide-tag">Tick each step present in your written answer</span>
+<ul class="step-mark-list">
+<li><label class="step-mark-label"><input type="checkbox" data-step-pts="1"><span>Computed both ratios: <strong>AD / DB = 4 / 4.5 = 8 / 9</strong> and <strong>AE / EC = 8 / 9</strong>.</span><span class="step-mark-pts">1 mark</span></label></li>
+<li><label class="step-mark-label"><input type="checkbox" data-step-pts="1"><span>Since AD / DB = AE / EC, concluded <strong>yes, DE ∥ BC by the Converse of BPT</strong>.</span><span class="step-mark-pts">1 mark</span></label></li>
+</ul>
+<div class="step-mark-footer"><span class="step-mark-tally" data-step-tally>Your self-mark: 0 / 2 marks</span><span class="step-mark-trap">Watch out: Name "Converse of BPT" (not BPT itself) when proving lines are parallel!</span></div>
+</div></details>
+</div>
+</li>
+<li>State and prove the Basic Proportionality Theorem (Thales Theorem). <span class="practice-q-meta">5 Marks</span>
+<div class="practice-drawers no-print">
+<details class="practice-hint"><summary>Show First Step / Hint</summary><div class="practice-drawer-body">Structure your proof in 5 board headings: Statement → Labelled Figure → Given &amp; To Prove → Construction (join BE, CD; draw DM ⊥ AC and EN ⊥ AB) → Proof via triangle areas.</div></details>
+<details class="practice-marking"><summary>I Wrote It on Paper — Mark My Answer (Ascend Marking Guide · CBSE 2027 Pattern)</summary><div class="practice-drawer-body">
+<span class="step-mark-guide-tag">Tick each step present in your written answer</span>
+<ul class="step-mark-list">
+<li><label class="step-mark-label"><input type="checkbox" data-step-pts="1"><span><strong>Statement:</strong> Accurate full statement of BPT.</span><span class="step-mark-pts">1 mark</span></label></li>
+<li><label class="step-mark-label"><input type="checkbox" data-step-pts="1.5"><span><strong>Figure, Given, To Prove &amp; Construction:</strong> ΔABC with DE ∥ BC; To prove AD/DB = AE/EC; joined BE, CD and drew EN ⊥ AB, DM ⊥ AC.</span><span class="step-mark-pts">1.5 marks</span></label></li>
+<li><label class="step-mark-label"><input type="checkbox" data-step-pts="1.5"><span><strong>Area ratios:</strong> Derived ar(ΔADE)/ar(ΔBDE) = (½·AD·EN)/(½·DB·EN) = <strong>AD/DB</strong> and ar(ΔADE)/ar(ΔCDE) = <strong>AE/EC</strong>.</span><span class="step-mark-pts">1.5 marks</span></label></li>
+<li><label class="step-mark-label"><input type="checkbox" data-step-pts="1"><span><strong>Equal bases &amp; parallels:</strong> ΔBDE and ΔCDE share base DE between parallels DE ∥ BC ⟹ ar(ΔBDE) = ar(ΔCDE) ⟹ <strong>AD/DB = AE/EC</strong>.</span><span class="step-mark-pts">1 mark</span></label></li>
+</ul>
+<div class="step-mark-footer"><span class="step-mark-tally" data-step-tally>Your self-mark: 0 / 5 marks</span><span class="step-mark-trap">Watch out: In CBSE 5-mark theorem proofs, "No figure = 0 marks for proof" — always draw the figure cleanly!</span></div>
+</div></details>
+</div>
+</li>
+<li>In ΔABC and ΔDEF, AB = 6 cm, BC = 8 cm, CA = 9 cm and DE = 9 cm, EF = 12 cm, FD = 13.5 cm. Are the triangles similar? If so, name the similarity criterion and write the correspondence. <span class="practice-q-meta">2 Marks</span>
+<div class="practice-drawers no-print">
+<details class="practice-hint"><summary>Show First Step / Hint</summary><div class="practice-drawer-body">Compare the ratios of the shortest, middle, and longest sides of the two triangles.</div></details>
+<details class="practice-marking"><summary>I Wrote It on Paper — Mark My Answer (Ascend Marking Guide · CBSE 2027 Pattern)</summary><div class="practice-drawer-body">
+<span class="step-mark-guide-tag">Tick each step present in your written answer</span>
+<ul class="step-mark-list">
+<li><label class="step-mark-label"><input type="checkbox" data-step-pts="1"><span>Computed all three side ratios: <strong>AB/DE = 6/9 = 2/3</strong>, <strong>BC/EF = 8/12 = 2/3</strong>, <strong>CA/FD = 9/13.5 = 2/3</strong>.</span><span class="step-mark-pts">1 mark</span></label></li>
+<li><label class="step-mark-label"><input type="checkbox" data-step-pts="1"><span>Stated <strong>ΔABC ~ ΔDEF</strong> by the <strong>SSS similarity criterion</strong>.</span><span class="step-mark-pts">1 mark</span></label></li>
+</ul>
+<div class="step-mark-footer"><span class="step-mark-tally" data-step-tally>Your self-mark: 0 / 2 marks</span><span class="step-mark-trap">Watch out: Keep vertex order exact — A ↔ D, B ↔ E, C ↔ F.</span></div>
+</div></details>
+</div>
+</li>
+<li>A vertical pole of length 6 m casts a shadow 4 m long on level ground, and at the same time a tower casts a shadow 28 m long. Prove that the two triangles are similar and find the height of the tower. <span class="practice-q-meta">3 Marks</span>
+<div class="practice-drawers no-print">
+<details class="practice-hint"><summary>Show First Step / Hint</summary><div class="practice-drawer-body">At the same instant, the Sun's rays make the same angle of elevation with the ground for both the pole and the tower, while both stand perpendicular (90°) to the ground.</div></details>
+<details class="practice-marking"><summary>I Wrote It on Paper — Mark My Answer (Ascend Marking Guide · CBSE 2027 Pattern)</summary><div class="practice-drawer-body">
+<span class="step-mark-guide-tag">Tick each step present in your written answer</span>
+<ul class="step-mark-list">
+<li><label class="step-mark-label"><input type="checkbox" data-step-pts="1"><span>Drew/defined right triangles ΔABC (pole AB = 6 m, shadow BC = 4 m) and ΔPQR (tower PQ = h, shadow QR = 28 m) with ∠B = ∠Q = 90° and ∠C = ∠R (angular elevation of Sun at same time).</span><span class="step-mark-pts">1 mark</span></label></li>
+<li><label class="step-mark-label"><input type="checkbox" data-step-pts="1"><span>Proved <strong>ΔABC ~ ΔPQR by AA similarity</strong>.</span><span class="step-mark-pts">1 mark</span></label></li>
+<li><label class="step-mark-label"><input type="checkbox" data-step-pts="1"><span>Used AB / PQ = BC / QR ⟹ 6 / h = 4 / 28 ⟹ <strong>h = 42 m</strong>.</span><span class="step-mark-pts">1 mark</span></label></li>
+</ul>
+<div class="step-mark-footer"><span class="step-mark-tally" data-step-tally>Your self-mark: 0 / 3 marks</span><span class="step-mark-trap">Watch out: Don't skip proving AA similarity first — the question explicitly asks you to prove it!</span></div>
+</div></details>
+</div>
+</li>
 </ol>
 
 <div class="notes-actions-bottom no-print"><a class="btn btn-primary" href="assets/notes-pdf/cbse10-maths-triangles.pdf" download>Download PDF, Free</a><span class="notes-hint">Same file as at top · For offline revision</span><a class="text-link" href="notes-cbse10-maths.html">← Back to chapter list</a></div>

@@ -54,6 +54,7 @@
 <nav class="notes-toc no-print" aria-label="Chapter contents">
 <h2>On this page</h2>
 <ol>
+<li><a href="#exam-card">60-Second Exam Card</a></li>
 <li><a href="#charge-current">Electric Charge and Current</a></li>
 <li><a href="#potential">Potential Difference</a></li>
 <li><a href="#ohm-law">Ohm's Law</a></li>
@@ -68,8 +69,42 @@
 
 <article class="notes-article reveal">
 
+<section class="exam-card" id="exam-card" aria-label="60-Second Exam Card">
+<div class="exam-card-head">
+<div><span class="exam-card-kicker">CBSE 2026–27 · Quick Board Revision</span><h2>60-Second Exam Card: Electricity</h2></div>
+</div>
+<div class="exam-card-grid">
+<div class="exam-card-col">
+<h3>Core Formulas &amp; SI Units</h3>
+<ul>
+<li><strong>Current &amp; Voltage:</strong> I = Q / t (A), &nbsp; V = W / Q (V)</li>
+<li><strong>Ohm's Law &amp; Resistivity:</strong> V = IR (Ω), &nbsp; R = ρl / A (ρ in Ω m)</li>
+<li><strong>Series &amp; Parallel:</strong> R<sub>s</sub> = R<sub>1</sub> + R<sub>2</sub> + ..., &nbsp; 1/R<sub>p</sub> = 1/R<sub>1</sub> + 1/R<sub>2</sub> + ...</li>
+<li><strong>Joule Heating &amp; Power:</strong> H = I<sup>2</sup>Rt = VIt = V<sup>2</sup>t/R (J); &nbsp; P = VI = I<sup>2</sup>R = V<sup>2</sup>/R (W)</li>
+<li><strong>Commercial Unit:</strong> 1 kWh = 1 unit = 3.6 × 10<sup>6</sup> J</li>
+</ul>
+</div>
+<div class="exam-card-col">
+<h3>3 Classic Board Traps</h3>
+<ul>
+<li><strong>Meter wiring:</strong> Ammeter goes in <em>series</em> (low resistance); voltmeter goes in <em>parallel</em> (high resistance).</li>
+<li><strong>Area unit trap:</strong> Always convert mm<sup>2</sup> to 10<sup>−6</sup> m<sup>2</sup> (and halve diameter d to radius r = d/2) before using R = ρl / A.</li>
+<li><strong>Parallel reciprocal trap:</strong> Don't stop at 1/R<sub>p</sub> — invert the fraction at the end and check that R<sub>p</sub> is smaller than the smallest resistor.</li>
+</ul>
+</div>
+</div>
+<div class="exam-card-recall">
+<strong>Cover &amp; Recall (Test Yourself Before Reading)</strong>
+<ol>
+<li>Why are household appliances connected in parallel rather than in series?</li>
+<li>A wire of resistance R is stretched to double its length (volume unchanged). Why does its new resistance become 4R?</li>
+<li>Which formula links power rating (220 V, 100 W) directly to the filament's fixed resistance R?</li>
+</ol>
+</div>
+</section>
+
 <h2 id="charge-current">Electric Charge and Current</h2>
-<p>Electric charge is a property of matter. There are two types of charge, positive and negative. Like charges repel and unlike charges attract. The SI unit of charge is coulomb, denoted by C. One coulomb is the charge contained in about 6 x 10<sup>18</sup> electrons. Charge of one electron is 1.6 x 10<sup>-19</sup> C.</p>
+<p>Electric charge is a property of matter. There are two types of charge, positive and negative. Like charges repel and unlike charges attract. The SI unit of charge is coulomb, denoted by C. One coulomb is the charge contained in about 6 × 10<sup>18</sup> electrons. Charge of one electron is 1.6 × 10<sup>−19</sup> C.</p>
 <div class="definition-box">
 <b>Electric current</b>
 <p>Electric current is the rate of flow of electric charge. If a charge Q flows through a cross section in time t, then</p>
@@ -98,15 +133,15 @@
 <div class="definition-box">
 <b>Ohm's Law</b>
 <p>At constant temperature, the current through a conductor is directly proportional to the potential difference across its ends.</p>
-<p class="notes-formula">V is proportional to I &nbsp; &nbsp; or &nbsp; &nbsp; V = I R</p>
-<p>Here R is a constant called resistance of the conductor. SI unit of resistance is ohm, denoted by Greek letter omega. 1 ohm = 1 volt / 1 ampere.</p>
+<p class="notes-formula">V ∝ I &nbsp; &nbsp; or &nbsp; &nbsp; V = I R</p>
+<p>Here R is a constant called resistance of the conductor. The SI unit of resistance is ohm, denoted by Ω. 1 Ω = 1 V / 1 A.</p>
 </div>
-<p>Graph: If we plot V on the y axis and I on the x axis, the graph is a straight line passing through the origin. The slope of this line is R. Conductors that obey Ohm's law are called ohmic conductors. Their V-I graph is a straight line.</p>
+<p>Graph: If we plot V on the y axis and I on the x axis, the graph is a straight line passing through the origin. The slope of this line is R. Conductors that obey Ohm's law are called ohmic conductors. Their V–I graph is a straight line.</p>
 <p>Conditions: Ohm's law holds only if temperature stays constant. If temperature changes, resistance changes and the graph is no longer a straight line. Components like diodes and transistors do not obey Ohm's law.</p>
 <div class="example-box">
 <b>Worked Example</b>
 <p>A current of 0.5 A flows through a wire when a potential difference of 3 V is applied. What is the resistance? Also find the current when the potential difference is 9 V.</p>
-<p class="notes-formula">R = V / I = 3 / 0.5 = 6 ohm</p>
+<p class="notes-formula">R = V / I = 3 / 0.5 = 6 Ω</p>
 <p class="notes-formula">When V = 9 V, &nbsp; I = V / R = 9 / 6 = 1.5 A</p>
 </div>
 
@@ -114,30 +149,89 @@
 <p>Resistance is the opposition offered by a conductor to the flow of current. It arises because moving electrons collide with atoms inside the conductor.</p>
 <p>Factors on which resistance depends:</p>
 <ul>
-<li><strong>Length:</strong> Resistance is directly proportional to length. R is proportional to l. A longer wire has more resistance.</li>
-<li><strong>Area of cross section:</strong> Resistance is inversely proportional to area. R is proportional to 1 / A. A thicker wire has less resistance.</li>
+<li><strong>Length:</strong> Resistance is directly proportional to length (R ∝ l). A longer wire has more resistance.</li>
+<li><strong>Area of cross section:</strong> Resistance is inversely proportional to area (R ∝ 1 / A). A thicker wire has less resistance.</li>
 <li><strong>Material:</strong> Different materials have different resistance even if length and area are the same.</li>
 <li><strong>Temperature:</strong> For metals, resistance increases with temperature.</li>
 </ul>
 <p>Combining the first three factors, for a given material at a given temperature:</p>
-<p class="notes-formula">R = rho x l / A</p>
-<p>Here rho, written as the Greek letter rho, is called resistivity or specific resistance. It depends only on the material and temperature, not on length or area.</p>
+<p class="notes-formula">R = ρ × l / A</p>
+<p>Here ρ (Greek letter rho) is called resistivity or specific resistance. It depends only on the material and temperature, not on length or area.</p>
 <div class="definition-box">
 <b>Resistivity</b>
-<p>Resistivity is the resistance of a conductor of unit length and unit cross sectional area. SI unit is ohm metre, ohm m.</p>
-<p class="notes-formula">rho = R x A / l</p>
+<p>Resistivity is the resistance of a conductor of unit length and unit cross-sectional area. Its SI unit is ohm metre (Ω m).</p>
+<p class="notes-formula">ρ = R × A / l</p>
 </div>
 <p>Conductors like copper and aluminium have low resistivity, so they are used for wiring. Alloys like manganin and constantan have higher resistivity and their resistivity changes very little with temperature, so they are used for standard resistors. Alloys like nichrome have high resistivity and high melting point, so they are used for heating elements.</p>
 <p>Resistivity values: Silver is the best conductor with lowest resistivity. Glass and rubber have very high resistivity and act as insulators.</p>
 <div class="example-box">
 <b>Worked Example</b>
-<p>A wire of length 2 m and cross section 1 mm<sup>2</sup> has a resistance of 0.5 ohm. Find its resistivity.</p>
-<p class="notes-formula">A = 1 mm<sup>2</sup> = 1 x 10<sup>-6</sup> m<sup>2</sup>, &nbsp; l = 2 m, &nbsp; R = 0.5 ohm</p>
-<p class="notes-formula">rho = R A / l = 0.5 x 1 x 10<sup>-6</sup> / 2 = 0.25 x 10<sup>-6</sup> ohm m</p>
+<p>A wire of length 2 m and cross section 1 mm<sup>2</sup> has a resistance of 0.5 Ω. Find its resistivity.</p>
+<p class="notes-formula">A = 1 mm<sup>2</sup> = 1 × 10<sup>−6</sup> m<sup>2</sup>, &nbsp; l = 2 m, &nbsp; R = 0.5 Ω</p>
+<p class="notes-formula">ρ = R A / l = (0.5 × 1 × 10<sup>−6</sup>) / 2 = 0.25 × 10<sup>−6</sup> Ω m</p>
 </div>
 
 <h2 id="combination">Combination of Resistances</h2>
 <p>Resistors can be connected in two main ways, in series and in parallel. Many circuits use a mix of both.</p>
+
+<figure class="exam-diagram-box" aria-label="Series and parallel resistor circuits with ammeter and voltmeter">
+<svg viewBox="0 0 680 215" width="680" height="215" role="img" aria-label="Left: series circuit with R1 and R2 end-to-end, ammeter A in series, voltmeter V in parallel. Right: parallel circuit with R1 and R2 across the same nodes.">
+  <g font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-size="12.5" fill="#111827" stroke-linecap="round" stroke-linejoin="round">
+    <!-- Left: Series Circuit -->
+    <text x="165" y="18" text-anchor="middle" font-weight="700" font-size="13.5">(a) Series Combination (Same Current I)</text>
+    <path d="M40 90 H90 L96 80 L106 100 L116 80 L126 100 L136 80 L142 90 H182 L188 80 L198 100 L208 80 L218 100 L228 80 L234 90 H290 V175 H182 M142 175 H40 V90" fill="none" stroke="#111827" stroke-width="1.8"/>
+    <!-- Voltmeter in parallel across R1+R2 -->
+    <path d="M74 90 V46 H147 M177 46 H250 V90" fill="none" stroke="#475569" stroke-width="1.4" stroke-dasharray="4,3"/>
+    <circle cx="162" cy="46" r="14" fill="#fff" stroke="#be123c" stroke-width="1.8"/>
+    <text x="162" y="50.5" text-anchor="middle" font-weight="700" fill="#be123c">V</text>
+    <!-- Ammeter in series -->
+    <circle cx="290" cy="132" r="14" fill="#fff" stroke="#111827" stroke-width="1.8"/>
+    <text x="290" y="136.5" text-anchor="middle" font-weight="700">A</text>
+    <!-- Battery -->
+    <line x1="157" y1="162" x2="157" y2="188" stroke="#111827" stroke-width="2"/>
+    <line x1="167" y1="168" x2="167" y2="182" stroke="#111827" stroke-width="3.2"/>
+    <line x1="142" y1="175" x2="157" y2="175" stroke="#111827" stroke-width="1.8"/>
+    <line x1="167" y1="175" x2="182" y2="175" stroke="#111827" stroke-width="1.8"/>
+    <text x="148" y="160" font-size="11.5" font-weight="700">+</text>
+    <text x="172" y="160" font-size="12.5" font-weight="700">−</text>
+    <!-- Current arrow -->
+    <path d="M60 84 L68 90 L60 96" fill="none" stroke="#ef1c24" stroke-width="1.8"/>
+    <text x="58" y="77" font-size="12" font-weight="700" fill="#be123c">I</text>
+    <text x="116" y="116" text-anchor="middle" font-weight="700">R₁</text>
+    <text x="208" y="116" text-anchor="middle" font-weight="700">R₂</text>
+    <text x="165" y="204" text-anchor="middle" font-size="12" fill="#475569">Rₛ = R₁ + R₂ · V = V₁ + V₂</text>
+
+    <!-- Right: Parallel Circuit -->
+    <text x="515" y="18" text-anchor="middle" font-weight="700" font-size="13.5">(b) Parallel Combination (Same Voltage V)</text>
+    <path d="M385 92 H425 M605 92 H642 V178 H532 M492 178 H385 V92" fill="none" stroke="#111827" stroke-width="1.8"/>
+    <!-- Top branch R1 -->
+    <path d="M425 92 V58 H482 L488 48 L498 68 L508 48 L518 68 L528 48 L534 58 H605 V92" fill="none" stroke="#111827" stroke-width="1.8"/>
+    <!-- Bottom branch R2 -->
+    <path d="M425 92 V124 H482 L488 114 L498 134 L508 114 L518 134 L528 114 L534 124 H605 V92" fill="none" stroke="#111827" stroke-width="1.8"/>
+    <circle cx="425" cy="92" r="3" fill="#111827"/>
+    <circle cx="605" cy="92" r="3" fill="#111827"/>
+    <!-- Ammeter in main branch -->
+    <circle cx="642" cy="135" r="14" fill="#fff" stroke="#111827" stroke-width="1.8"/>
+    <text x="642" y="139.5" text-anchor="middle" font-weight="700">A</text>
+    <!-- Battery -->
+    <line x1="507" y1="165" x2="507" y2="191" stroke="#111827" stroke-width="2"/>
+    <line x1="517" y1="171" x2="517" y2="185" stroke="#111827" stroke-width="3.2"/>
+    <line x1="492" y1="178" x2="507" y2="178" stroke="#111827" stroke-width="1.8"/>
+    <line x1="517" y1="178" x2="532" y2="178" stroke="#111827" stroke-width="1.8"/>
+    <text x="496" y="164" font-size="11.5" font-weight="700">+</text>
+    <text x="522" y="164" font-size="12.5" font-weight="700">−</text>
+    <!-- Branch arrows & labels -->
+    <path d="M401 86 L409 92 L401 98" fill="none" stroke="#ef1c24" stroke-width="1.8"/>
+    <text x="400" y="80" font-size="12" font-weight="700" fill="#be123c">I</text>
+    <text x="452" y="52" font-size="11.5" font-weight="700" fill="#be123c">I₁ →</text>
+    <text x="452" y="118" font-size="11.5" font-weight="700" fill="#be123c">I₂ →</text>
+    <text x="508" y="41" text-anchor="middle" font-weight="700">R₁</text>
+    <text x="508" y="148" text-anchor="middle" font-weight="700">R₂</text>
+    <text x="515" y="206" text-anchor="middle" font-size="12" fill="#475569">1/Rₚ = 1/R₁ + 1/R₂ · I = I₁ + I₂</text>
+  </g>
+</svg>
+<figcaption class="exam-diagram-caption">Exam diagram check: Always mark battery polarity (+ / −), conventional current arrows, ammeter <strong>A</strong> in series, and voltmeter <strong>V</strong> in parallel.</figcaption>
+</figure>
 
 <h3>Resistors in Series</h3>
 <p>In series, resistors are connected end to end, so the same current flows through each resistor. Only one path exists for current.</p>
@@ -146,9 +240,9 @@
 <p>Current is the same through each resistor. Potential difference divides across resistors in proportion to resistance: V = V<sub>1</sub> + V<sub>2</sub> + V<sub>3</sub>.</p>
 <div class="example-box">
 <b>Worked Example</b>
-<p>Two resistors of 3 ohm and 6 ohm are connected in series. Find the equivalent resistance. If a 9 V battery is connected, find the current and the voltage across each resistor.</p>
-<p class="notes-formula">R<sub>s</sub> = 3 + 6 = 9 ohm, &nbsp; I = V / R<sub>s</sub> = 9 / 9 = 1 A</p>
-<p class="notes-formula">V<sub>1</sub> = I R<sub>1</sub> = 1 x 3 = 3 V, &nbsp; V<sub>2</sub> = 1 x 6 = 6 V, &nbsp; check: 3 + 6 = 9 V</p>
+<p>Two resistors of 3 Ω and 6 Ω are connected in series. Find the equivalent resistance. If a 9 V battery is connected, find the current and the voltage across each resistor.</p>
+<p class="notes-formula">R<sub>s</sub> = 3 + 6 = 9 Ω, &nbsp; I = V / R<sub>s</sub> = 9 / 9 = 1 A</p>
+<p class="notes-formula">V<sub>1</sub> = I R<sub>1</sub> = 1 × 3 = 3 V, &nbsp; V<sub>2</sub> = 1 × 6 = 6 V, &nbsp; check: 3 + 6 = 9 V</p>
 </div>
 
 <h3>Resistors in Parallel</h3>
@@ -159,8 +253,8 @@
 <p>Voltage is the same across each resistor. Total current is the sum of currents through each branch: I = I<sub>1</sub> + I<sub>2</sub> + I<sub>3</sub>.</p>
 <div class="example-box">
 <b>Worked Example</b>
-<p>Two resistors of 3 ohm and 6 ohm are connected in parallel. Find the equivalent resistance and the total current from a 9 V battery.</p>
-<p class="notes-formula">1 / R<sub>p</sub> = 1/3 + 1/6 = 2/6 + 1/6 = 3/6 = 1/2 &nbsp; so &nbsp; R<sub>p</sub> = 2 ohm</p>
+<p>Two resistors of 3 Ω and 6 Ω are connected in parallel. Find the equivalent resistance and the total current from a 9 V battery.</p>
+<p class="notes-formula">1 / R<sub>p</sub> = 1/3 + 1/6 = 2/6 + 1/6 = 3/6 = 1/2 &nbsp; so &nbsp; R<sub>p</sub> = 2 Ω</p>
 <p class="notes-formula">I = V / R<sub>p</sub> = 9 / 2 = 4.5 A</p>
 <p>Also, I<sub>1</sub> = 9/3 = 3 A, &nbsp; I<sub>2</sub> = 9/6 = 1.5 A, &nbsp; total = 4.5 A.</p>
 </div>
@@ -179,9 +273,9 @@
 <p>Applications: Electric heater, electric iron, electric bulb filament, electric fuse. The filament of a bulb is made of tungsten because it has high resistivity and high melting point. The fuse wire melts when current exceeds a safe value and breaks the circuit, protecting appliances.</p>
 <div class="example-box">
 <b>Worked Example</b>
-<p>A heater of resistance 50 ohm is connected to 220 V for 10 seconds. Find the heat produced.</p>
-<p class="notes-formula">H = V<sup>2</sup> t / R = 220 x 220 x 10 / 50 = 9680 J</p>
-<p>Or, I = V/R = 4.4 A, &nbsp; H = I<sup>2</sup> R t = 4.4 x 4.4 x 50 x 10 = 9680 J.</p>
+<p>A heater of resistance 50 Ω is connected to 220 V for 10 seconds. Find the heat produced.</p>
+<p class="notes-formula">H = V<sup>2</sup> t / R = (220 × 220 × 10) / 50 = 9680 J</p>
+<p>Or, I = V/R = 4.4 A, &nbsp; H = I<sup>2</sup> R t = 4.4 × 4.4 × 50 × 10 = 9680 J.</p>
 </div>
 
 <h2 id="power">Electric Power and Energy</h2>
@@ -189,41 +283,119 @@
 <b>Electric power</b>
 <p>Electric power is the rate at which electrical energy is consumed or produced.</p>
 <p class="notes-formula">P = W / t = V I = I<sup>2</sup> R = V<sup>2</sup> / R</p>
-<p>SI unit is watt, denoted by W. 1 watt = 1 joule / 1 second = 1 volt x 1 ampere. Larger units are kilowatt, 1 kW = 1000 W, and megawatt.</p>
+<p>SI unit is watt, denoted by W. 1 watt = 1 joule / 1 second = 1 volt × 1 ampere. Larger units are kilowatt (1 kW = 1000 W) and megawatt.</p>
 </div>
 <p>Power rating on an appliance: A bulb rated 220 V, 100 W means it consumes 100 J per second when operated at 220 V. If voltage is lower, power consumed is lower.</p>
 <div class="definition-box">
 <b>Commercial unit of energy</b>
 <p>The commercial unit of electrical energy is kilowatt hour, kWh. One kilowatt hour is the energy consumed when 1000 watt is used for one hour. It is called one unit.</p>
-<p class="notes-formula">1 kWh = 1000 W x 3600 s = 3.6 x 10<sup>6</sup> J</p>
-<p>Energy in kWh = Power in kW x Time in hours. Electricity bill is calculated in units.</p>
+<p class="notes-formula">1 kWh = 1000 W × 3600 s = 3.6 × 10<sup>6</sup> J</p>
+<p>Energy in kWh = Power in kW × Time in hours. Electricity bill is calculated in units.</p>
 </div>
 <div class="example-box">
 <b>Worked Example</b>
-<p>A 100 W bulb is used for 5 hours daily. Find the energy consumed in 30 days in kWh and in joule. Cost is Rs 6 per unit. Find the bill.</p>
-<p class="notes-formula">Energy per day = 0.1 kW x 5 h = 0.5 kWh</p>
-<p class="notes-formula">Energy in 30 days = 0.5 x 30 = 15 kWh = 15 units</p>
-<p class="notes-formula">In joule = 15 x 3.6 x 10<sup>6</sup> = 5.4 x 10<sup>7</sup> J, &nbsp; Bill = 15 x 6 = Rs 90</p>
+<p>A 100 W bulb is used for 5 hours daily. Find the energy consumed in 30 days in kWh and in joule. Cost is ₹ 6 per unit. Find the bill.</p>
+<p class="notes-formula">Energy per day = 0.1 kW × 5 h = 0.5 kWh</p>
+<p class="notes-formula">Energy in 30 days = 0.5 × 30 = 15 kWh = 15 units</p>
+<p class="notes-formula">In joule = 15 × 3.6 × 10<sup>6</sup> = 5.4 × 10<sup>7</sup> J, &nbsp; Bill = 15 × 6 = ₹ 90</p>
 </div>
 
 <h2 id="summary">Summary</h2>
 <ul>
-<li>Charge Q, current I = Q / t, unit ampere. Potential difference V = W / Q, unit volt. Ammeter in series, voltmeter in parallel.</li>
-<li>Ohm's law: V = I R at constant temperature. V-I graph is a straight line through origin.</li>
-<li>Resistance depends on length, area, material and temperature. R = rho l / A. Resistivity rho is property of material, unit ohm m.</li>
+<li>Charge Q, current I = Q / t, unit ampere (A). Potential difference V = W / Q, unit volt (V). Ammeter in series, voltmeter in parallel.</li>
+<li>Ohm's law: V = I R at constant temperature. V–I graph is a straight line through origin.</li>
+<li>Resistance depends on length, area, material and temperature: R = ρl / A. Resistivity ρ is a property of the material, unit Ω m.</li>
 <li>Series: R<sub>s</sub> = R<sub>1</sub> + R<sub>2</sub> + ..., same current, voltage divides. Parallel: 1 / R<sub>p</sub> = 1 / R<sub>1</sub> + 1 / R<sub>2</sub> + ..., same voltage, current divides. Parallel gives smaller equivalent resistance.</li>
 <li>Joule heating: H = I<sup>2</sup> R t = V I t = V<sup>2</sup> t / R. Used in heaters, bulbs and fuses.</li>
-<li>Power P = V I = I<sup>2</sup> R = V<sup>2</sup> / R, unit watt. Energy = P x t. 1 kWh = 3.6 x 10<sup>6</sup> J, one unit for billing.</li>
+<li>Power P = V I = I<sup>2</sup> R = V<sup>2</sup> / R, unit watt (W). Energy = P × t. 1 kWh = 3.6 × 10<sup>6</sup> J, one unit for billing.</li>
 </ul>
 
 <h2 id="practice">Practice Questions</h2>
+<p class="pen-first-banner no-print"><b>Pen-First Board Practice:</b> Solve each question in your notebook before opening the guide. Use the hint only if you are stuck, then tick each step to mark your own working like a CBSE examiner.</p>
 <ol class="practice-list">
-<li>Define current and potential difference. State their SI units and the instruments to measure them and how they are connected.</li>
-<li>State Ohm's law and draw the V-I graph. A wire has resistance 6 ohm. What current flows when 12 V is applied?</li>
-<li>A wire of length l and cross section A has resistance R. What will be the resistance of a wire of same material with length 2l and cross section A/2?</li>
-<li>Three resistors 2 ohm, 3 ohm and 6 ohm are connected (a) in series (b) in parallel. Find the equivalent resistance in each case.</li>
-<li>An electric bulb is rated 220 V, 60 W. Find its resistance and the current drawn when operated at 220 V. What is the power if operated at 110 V?</li>
-<li>A heater rated 1000 W, 220 V is used for 2 hours daily for 30 days. How many units of energy are consumed? Find the heat produced in joule.</li>
+<li>Define electric current and potential difference. State their SI units, the instruments used to measure them, and how each instrument is connected in a circuit. <span class="practice-q-meta">3 Marks</span>
+<div class="practice-drawers no-print">
+<details class="practice-hint"><summary>Show First Step / Hint</summary><div class="practice-drawer-body">Write the rate/work formula for each quantity (I = Q/t and V = W/Q), then pair each SI unit with its meter and circuit connection.</div></details>
+<details class="practice-marking"><summary>I Wrote It on Paper — Mark My Answer (Ascend Marking Guide · CBSE 2027 Pattern)</summary><div class="practice-drawer-body">
+<span class="step-mark-guide-tag">Tick each step present in your written answer</span>
+<ul class="step-mark-list">
+<li><label class="step-mark-label"><input type="checkbox" data-step-pts="1.5"><span><strong>Electric current:</strong> Rate of flow of charge (I = Q/t); SI unit <strong>ampere (A)</strong>; measured by an <strong>ammeter connected in series</strong>.</span><span class="step-mark-pts">1.5 marks</span></label></li>
+<li><label class="step-mark-label"><input type="checkbox" data-step-pts="1.5"><span><strong>Potential difference:</strong> Work done per unit charge (V = W/Q); SI unit <strong>volt (V)</strong>; measured by a <strong>voltmeter connected in parallel</strong>.</span><span class="step-mark-pts">1.5 marks</span></label></li>
+</ul>
+<div class="step-mark-footer"><span class="step-mark-tally" data-step-tally>Your self-mark: 0 / 3 marks</span><span class="step-mark-trap">Watch out: Never interchange series (ammeter) and parallel (voltmeter).</span></div>
+</div></details>
+</div>
+</li>
+<li>State Ohm's law and sketch the V–I graph for an ohmic conductor. A wire has resistance 6 Ω. What current flows when 12 V is applied across it? <span class="practice-q-meta">3 Marks</span>
+<div class="practice-drawers no-print">
+<details class="practice-hint"><summary>Show First Step / Hint</summary><div class="practice-drawer-body">Include the essential condition "at constant temperature" in Ohm's law, draw a straight line starting at (0, 0), and use I = V / R.</div></details>
+<details class="practice-marking"><summary>I Wrote It on Paper — Mark My Answer (Ascend Marking Guide · CBSE 2027 Pattern)</summary><div class="practice-drawer-body">
+<span class="step-mark-guide-tag">Tick each step present in your written answer</span>
+<ul class="step-mark-list">
+<li><label class="step-mark-label"><input type="checkbox" data-step-pts="1"><span>Stated Ohm's law with the <strong>constant temperature</strong> condition and relation <strong>V = IR</strong>.</span><span class="step-mark-pts">1 mark</span></label></li>
+<li><label class="step-mark-label"><input type="checkbox" data-step-pts="1"><span>Sketched a <strong>straight line passing through the origin</strong> with axes labelled V and I.</span><span class="step-mark-pts">1 mark</span></label></li>
+<li><label class="step-mark-label"><input type="checkbox" data-step-pts="1"><span>Calculated I = V / R = 12 / 6 = <strong>2 A</strong> (with SI unit A).</span><span class="step-mark-pts">1 mark</span></label></li>
+</ul>
+<div class="step-mark-footer"><span class="step-mark-tally" data-step-tally>Your self-mark: 0 / 3 marks</span><span class="step-mark-trap">Watch out: Omitting "at constant temperature" loses ½ mark in board marking schemes.</span></div>
+</div></details>
+</div>
+</li>
+<li>A wire of length l and cross-sectional area A has resistance R. What will be the resistance of another wire of the same material having length 2l and cross-sectional area A/2? <span class="practice-q-meta">2 Marks</span>
+<div class="practice-drawers no-print">
+<details class="practice-hint"><summary>Show First Step / Hint</summary><div class="practice-drawer-body">Since both wires are of the same material, resistivity ρ is identical. Express R' = ρ l' / A' in terms of l and A.</div></details>
+<details class="practice-marking"><summary>I Wrote It on Paper — Mark My Answer (Ascend Marking Guide · CBSE 2027 Pattern)</summary><div class="practice-drawer-body">
+<span class="step-mark-guide-tag">Tick each step present in your written answer</span>
+<ul class="step-mark-list">
+<li><label class="step-mark-label"><input type="checkbox" data-step-pts="0.5"><span>Wrote original resistance <strong>R = ρl / A</strong> (same material ⟹ same ρ).</span><span class="step-mark-pts">0.5 mark</span></label></li>
+<li><label class="step-mark-label"><input type="checkbox" data-step-pts="1"><span>Substituted l' = 2l and A' = A/2: <strong>R' = ρ(2l) / (A/2) = 4(ρl / A)</strong>.</span><span class="step-mark-pts">1 mark</span></label></li>
+<li><label class="step-mark-label"><input type="checkbox" data-step-pts="0.5"><span>Concluded <strong>R' = 4R</strong> (four times the original resistance).</span><span class="step-mark-pts">0.5 mark</span></label></li>
+</ul>
+<div class="step-mark-footer"><span class="step-mark-tally" data-step-tally>Your self-mark: 0 / 2 marks</span><span class="step-mark-trap">Watch out: Dividing by A/2 multiplies by 2 — don't cancel the 2s to get R!</span></div>
+</div></details>
+</div>
+</li>
+<li>Three resistors of 2 Ω, 3 Ω and 6 Ω are connected (a) in series and (b) in parallel. Find the equivalent resistance in each case. <span class="practice-q-meta">3 Marks</span>
+<div class="practice-drawers no-print">
+<details class="practice-hint"><summary>Show First Step / Hint</summary><div class="practice-drawer-body">Use R<sub>s</sub> = R<sub>1</sub> + R<sub>2</sub> + R<sub>3</sub> for (a), and 1/R<sub>p</sub> = 1/R<sub>1</sub> + 1/R<sub>2</sub> + 1/R<sub>3</sub> with LCM 6 for (b).</div></details>
+<details class="practice-marking"><summary>I Wrote It on Paper — Mark My Answer (Ascend Marking Guide · CBSE 2027 Pattern)</summary><div class="practice-drawer-body">
+<span class="step-mark-guide-tag">Tick each step present in your written answer</span>
+<ul class="step-mark-list">
+<li><label class="step-mark-label"><input type="checkbox" data-step-pts="1"><span><strong>(a) Series:</strong> R<sub>s</sub> = 2 + 3 + 6 = <strong>11 Ω</strong>.</span><span class="step-mark-pts">1 mark</span></label></li>
+<li><label class="step-mark-label"><input type="checkbox" data-step-pts="1"><span><strong>(b) Parallel setup:</strong> 1/R<sub>p</sub> = 1/2 + 1/3 + 1/6 = (3 + 2 + 1)/6 = 6/6 = 1 Ω<sup>−1</sup>.</span><span class="step-mark-pts">1 mark</span></label></li>
+<li><label class="step-mark-label"><input type="checkbox" data-step-pts="1"><span>Inverted to state final equivalent resistance <strong>R<sub>p</sub> = 1 Ω</strong> (with unit Ω).</span><span class="step-mark-pts">1 mark</span></label></li>
+</ul>
+<div class="step-mark-footer"><span class="step-mark-tally" data-step-tally>Your self-mark: 0 / 3 marks</span><span class="step-mark-trap">Watch out: Always write the final R<sub>p</sub> = ... line with Ω unit.</span></div>
+</div></details>
+</div>
+</li>
+<li>An electric bulb is rated 220 V, 60 W. Find its resistance and the current drawn when operated at 220 V. What power will it consume if operated at 110 V? <span class="practice-q-meta">3 Marks</span>
+<div class="practice-drawers no-print">
+<details class="practice-hint"><summary>Show First Step / Hint</summary><div class="practice-drawer-body">Find the bulb's fixed filament resistance first using R = V<sup>2</sup> / P at 220 V. Keep R constant when recalculating power P' = V'<sup>2</sup> / R at 110 V.</div></details>
+<details class="practice-marking"><summary>I Wrote It on Paper — Mark My Answer (Ascend Marking Guide · CBSE 2027 Pattern)</summary><div class="practice-drawer-body">
+<span class="step-mark-guide-tag">Tick each step present in your written answer</span>
+<ul class="step-mark-list">
+<li><label class="step-mark-label"><input type="checkbox" data-step-pts="1"><span><strong>Resistance:</strong> R = V<sup>2</sup> / P = 220<sup>2</sup> / 60 = 48400 / 60 = <strong>2420/3 Ω (≈ 806.7 Ω)</strong>.</span><span class="step-mark-pts">1 mark</span></label></li>
+<li><label class="step-mark-label"><input type="checkbox" data-step-pts="1"><span><strong>Current at 220 V:</strong> I = P / V = 60 / 220 = <strong>3/11 A (≈ 0.27 A)</strong>.</span><span class="step-mark-pts">1 mark</span></label></li>
+<li><label class="step-mark-label"><input type="checkbox" data-step-pts="1"><span><strong>Power at 110 V:</strong> P' = V'<sup>2</sup> / R = 110<sup>2</sup> / (2420/3) = <strong>15 W</strong>.</span><span class="step-mark-pts">1 mark</span></label></li>
+</ul>
+<div class="step-mark-footer"><span class="step-mark-tally" data-step-tally>Your self-mark: 0 / 3 marks</span><span class="step-mark-trap">Watch out: Halving V does NOT halve P (to 30 W) — since P = V²/R, halving V quarters P to 15 W!</span></div>
+</div></details>
+</div>
+</li>
+<li>A heater rated 1000 W, 220 V is used for 2 hours daily for 30 days. How many commercial units of energy are consumed, and how much heat energy is produced in joules? <span class="practice-q-meta">3 Marks</span>
+<div class="practice-drawers no-print">
+<details class="practice-hint"><summary>Show First Step / Hint</summary><div class="practice-drawer-body">Convert 1000 W to kW, multiply by total hours (2 × 30) to get kWh (units), then multiply by 3.6 × 10<sup>6</sup> J.</div></details>
+<details class="practice-marking"><summary>I Wrote It on Paper — Mark My Answer (Ascend Marking Guide · CBSE 2027 Pattern)</summary><div class="practice-drawer-body">
+<span class="step-mark-guide-tag">Tick each step present in your written answer</span>
+<ul class="step-mark-list">
+<li><label class="step-mark-label"><input type="checkbox" data-step-pts="1"><span>Converted P = 1000 W = <strong>1 kW</strong> and total time t = 2 × 30 = <strong>60 h</strong>.</span><span class="step-mark-pts">1 mark</span></label></li>
+<li><label class="step-mark-label"><input type="checkbox" data-step-pts="1"><span><strong>Commercial energy:</strong> E = P × t = 1 kW × 60 h = <strong>60 kWh = 60 units</strong>.</span><span class="step-mark-pts">1 mark</span></label></li>
+<li><label class="step-mark-label"><input type="checkbox" data-step-pts="1"><span><strong>Energy in joules:</strong> 60 × 3.6 × 10<sup>6</sup> J = <strong>2.16 × 10<sup>8</sup> J</strong>.</span><span class="step-mark-pts">1 mark</span></label></li>
+</ul>
+<div class="step-mark-footer"><span class="step-mark-tally" data-step-tally>Your self-mark: 0 / 3 marks</span><span class="step-mark-trap">Watch out: Convert watts to kilowatts before multiplying by hours for kWh.</span></div>
+</div></details>
+</div>
+</li>
 </ol>
 
 <div class="notes-actions-bottom no-print"><a class="btn btn-primary" href="assets/notes-pdf/cbse10-science-electricity.pdf" download>Download PDF, Free</a><span class="notes-hint">Same file as at top · For offline revision</span><a class="text-link" href="notes-cbse10-science.html">← Back to chapter list</a></div>

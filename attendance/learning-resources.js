@@ -1,5 +1,5 @@
 /*
-  My Ascend — Verified Personalized Learning Resource Catalogue (v1)
+  My Ascend — Verified Personalized Learning Resource Catalogue (v2)
   ------------------------------------------------------------------
   Pure static, zero-dependency, hand-verified curriculum bridge for My Ascend.
   Maps each student's Board + Class + Subject + Topic keywords strictly to
@@ -34,6 +34,18 @@ window.ASCEND_LEARNING_CATALOG = (() => {
     }, extra || {});
   }
 
+  function scopeCh(scopeUrl, num, title, keywords, extra) {
+    return Object.assign({
+      num: num,
+      title: title,
+      keywords: keywords,
+      notesUrl: scopeUrl,
+      notesLabel: '2027 Scope',
+      isSyllabusRef: true,
+      estMins: 15
+    }, extra || {});
+  }
+
   const CATALOG = {
     'cbse-10': {
       label: 'CBSE Class 10',
@@ -49,20 +61,20 @@ window.ASCEND_LEARNING_CATALOG = (() => {
           ],
           studyTip: 'Write the formula first on every 3-mark and 5-mark question, keep construction arcs visible, and verify signs before boxing final answers.',
           chapters: [
-            cbse10Html('maths-real-numbers', 'Ch 1', 'Real Numbers', ['real number', 'hcf', 'lcm', 'fundamental theorem', 'irrational', 'prime factor']),
+            cbse10Html('maths-real-numbers', 'Ch 1', 'Real Numbers', ['real number', 'hcf', 'lcm', 'fundamental theorem', 'irrational', 'prime factor', 'prime factorisation']),
             cbse10Html('maths-polynomials', 'Ch 2', 'Polynomials', ['polynomial', 'zeroes', 'zeros', 'quadratic polynomial', 'sum of zeroes', 'coefficient']),
             cbse10Html('maths-pair-linear-equations', 'Ch 3', 'Pair of Linear Equations in Two Variables', ['linear equation', 'pair of linear', 'substitution', 'elimination', 'consistent', 'two variables']),
             cbse10Html('maths-quadratic-equations', 'Ch 4', 'Quadratic Equations', ['quadratic', 'discriminant', 'nature of roots', 'quadratic formula', 'factorisation']),
-            cbse10Html('maths-arithmetic-progressions', 'Ch 5', 'Arithmetic Progressions', ['arithmetic progression', 'a.p', 'nth term', 'common difference', 'sum of first n']),
+            cbse10Html('maths-arithmetic-progressions', 'Ch 5', 'Arithmetic Progressions', ['arithmetic progression', 'a.p.', 'nth term', 'common difference', 'sum of first n']),
             cbse10Html('maths-triangles', 'Ch 6', 'Triangles', ['triangle', 'bpt', 'thales', 'basic proportionality', 'similar triangle', 'similarity']),
             cbse10Html('maths-coordinate-geometry', 'Ch 7', 'Coordinate Geometry', ['coordinate', 'distance formula', 'section formula', 'midpoint', 'collinear']),
-            cbse10Html('maths-intro-trigonometry', 'Ch 8', 'Introduction to Trigonometry', ['trigonometry', 'trig ratio', 'sin', 'cos', 'tan', 'trigonometric identit']),
-            cbse10Html('maths-applications-trigonometry', 'Ch 9', 'Some Applications of Trigonometry', ['application of trig', 'heights and distances', 'height and distance', 'elevation', 'depression']),
+            cbse10Html('maths-intro-trigonometry', 'Ch 8', 'Introduction to Trigonometry', ['trigonometry', 'trig ratio', 'sin', 'cos', 'tan', 'sine', 'cosine', 'trigonometric identity', 'trigonometric identities']),
+            cbse10Html('maths-applications-trigonometry', 'Ch 9', 'Some Applications of Trigonometry', ['applications of trigonometry', 'application of trigonometry', 'heights and distances', 'height and distance', 'angle of elevation', 'angle of depression', 'elevation', 'depression']),
             cbse10Html('maths-circles', 'Ch 10', 'Circles', ['circle', 'tangent', 'point of contact', 'secant', 'external point']),
-            cbse10Html('maths-areas-circles', 'Ch 11', 'Areas Related to Circles', ['areas related to circle', 'sector', 'segment', 'arc length']),
-            cbse10Html('maths-surface-areas-volumes', 'Ch 12', 'Surface Areas and Volumes', ['surface area', 'volume', 'cylinder', 'cone', 'sphere', 'hemisphere', 'combination of solid']),
+            cbse10Html('maths-areas-circles', 'Ch 11', 'Areas Related to Circles', ['areas related to circle', 'areas related to circles', 'sector', 'segment', 'arc length']),
+            cbse10Html('maths-surface-areas-volumes', 'Ch 12', 'Surface Areas and Volumes', ['surface area', 'volume', 'cylinder', 'cone', 'cones', 'sphere', 'hemisphere', 'combination of solids']),
             cbse10Html('maths-statistics', 'Ch 13', 'Statistics', ['statistics', 'mean', 'median', 'mode', 'step deviation', 'assumed mean', 'grouped data']),
-            cbse10Html('maths-probability', 'Ch 14', 'Probability', ['probability', 'coin', 'dice', 'playing card', 'random', 'sample space'])
+            cbse10Html('maths-probability', 'Ch 14', 'Probability', ['probability', 'coin', 'coins', 'dice', 'die', 'playing card', 'random', 'sample space'])
           ]
         },
         science: {
@@ -75,17 +87,17 @@ window.ASCEND_LEARNING_CATALOG = (() => {
           studyTip: 'Balance every chemical equation with state symbols, draw neat pencil ray/circuit/biology diagrams with labels, and include SI units in numericals.',
           chapters: [
             cbse10Html('science-chemical-reactions', 'Ch 1', 'Chemical Reactions and Equations', ['chemical reaction', 'balancing', 'redox', 'oxidation', 'reduction', 'displacement', 'decomposition', 'rancidity', 'corrosion']),
-            cbse10Html('science-acids-bases-salts', 'Ch 2', 'Acids, Bases and Salts', ['acid', 'base', 'salt', 'ph', 'indicator', 'bleaching powder', 'baking soda', 'washing soda', 'plaster of paris', 'chlor-alkali']),
-            cbse10Html('science-metals-nonmetals', 'Ch 3', 'Metals and Non-metals', ['metal', 'non-metal', 'nonmetal', 'reactivity series', 'ionic', 'metallurgy', 'roasting', 'calcination', 'electrolytic refining']),
+            cbse10Html('science-acids-bases-salts', 'Ch 2', 'Acids, Bases and Salts', ['acid', 'acids', 'base', 'bases', 'salt', 'salts', 'ph', 'indicator', 'bleaching powder', 'baking soda', 'washing soda', 'plaster of paris', 'chlor-alkali']),
+            cbse10Html('science-metals-nonmetals', 'Ch 3', 'Metals and Non-metals', ['metal', 'metals', 'non-metal', 'nonmetal', 'reactivity series', 'ionic', 'metallurgy', 'roasting', 'calcination', 'electrolytic refining']),
             cbse10Html('science-carbon-compounds', 'Ch 4', 'Carbon and its Compounds', ['carbon', 'covalent', 'homologous', 'functional group', 'ethanol', 'ethanoic', 'esterification', 'saponification', 'soap', 'micelle', 'hydrocarbon']),
-            cbse10Html('science-life-processes', 'Ch 5', 'Life Processes', ['life process', 'nutrition', 'photosynthesis', 'respiration', 'heart', 'circulation', 'excretion', 'nephron', 'digestion']),
+            cbse10Html('science-life-processes', 'Ch 5', 'Life Processes', ['life process', 'life processes', 'nutrition', 'photosynthesis', 'respiration', 'heart', 'circulation', 'excretion', 'nephron', 'digestion']),
             cbse10Html('science-control-coordination', 'Ch 6', 'Control and Coordination', ['control and coordination', 'neuron', 'reflex', 'brain', 'synapse', 'tropism', 'hormone', 'auxin', 'endocrine']),
-            cbse10Html('science-how-organisms-reproduce', 'Ch 7', 'How do Organisms Reproduce?', ['reproduc', 'fission', 'budding', 'vegetative', 'pollination', 'fertilisation', 'placenta']),
+            cbse10Html('science-how-organisms-reproduce', 'Ch 7', 'How do Organisms Reproduce?', ['reproduction', 'reproduce', 'reproductive', 'fission', 'budding', 'vegetative', 'pollination', 'fertilisation', 'placenta']),
             cbse10Html('science-heredity', 'Ch 8', 'Heredity', ['heredity', 'mendel', 'monohybrid', 'dihybrid', 'dominant', 'recessive', 'sex determination', 'inheritance']),
             cbse10Html('science-light-reflection-refraction', 'Ch 9', 'Light — Reflection and Refraction', ['reflection', 'refraction', 'mirror formula', 'lens formula', 'concave', 'convex', 'refractive index', 'magnification', 'power of lens', 'snell']),
             cbse10Html('science-human-eye', 'Ch 10', 'The Human Eye and the Colourful World', ['human eye', 'myopia', 'hypermetropia', 'presbyopia', 'prism', 'dispersion', 'scattering', 'tyndall', 'atmospheric refraction']),
             cbse10Html('science-electricity', 'Ch 11', 'Electricity', ['electricity', 'ohm', 'resistance', 'resistivity', 'series', 'parallel', 'joule', 'heating effect', 'electric power', 'potential difference', 'circuit']),
-            cbse10Html('science-magnetic-effects', 'Ch 12', 'Magnetic Effects of Electric Current', ['magnetic effect', 'solenoid', 'fleming', 'right-hand thumb', 'electromagnet', 'domestic circuit', 'live wire', 'fuse', 'overloading']),
+            cbse10Html('science-magnetic-effects', 'Ch 12', 'Magnetic Effects of Electric Current', ['magnetic effect', 'magnetic effects', 'solenoid', 'fleming', 'right-hand thumb', 'electromagnet', 'domestic circuit', 'live wire', 'fuse', 'overloading']),
             cbse10Html('science-our-environment', 'Ch 13', 'Our Environment', ['environment', 'ecosystem', 'food chain', 'trophic level', '10% law', 'biomagnification', 'ozone', 'biodegradable'])
           ]
         },
@@ -134,30 +146,36 @@ window.ASCEND_LEARNING_CATALOG = (() => {
           ],
           studyTip: 'Show clear formula substitution, graph scales, and geometric reasons in brackets — CISCE awards step marks generously for clean working.',
           chapters: [
-            pdfCh('../assets/notes-pdf/icse/class-10/mathematics/ch01-gst.pdf', 'Ch 1', 'Goods and Services Tax (GST)', ['gst', 'cgst', 'sgst', 'igst', 'input tax credit', 'tax']),
-            pdfCh('../assets/notes-pdf/icse/class-10/mathematics/ch02-banking.pdf', 'Ch 2', 'Banking (Recurring Deposit Accounts)', ['banking', 'recurring deposit', 'r.d', 'maturity value', 'instalment']),
-            pdfCh('../assets/notes-pdf/icse/class-10/mathematics/ch03-shares-and-dividends.pdf', 'Ch 3', 'Shares and Dividends', ['share', 'dividend', 'face value', 'market value', 'nominal value']),
-            pdfCh('../assets/notes-pdf/icse/class-10/mathematics/ch04-linear-inequations.pdf', 'Ch 4', 'Linear Inequations', ['inequation', 'number line', 'replacement set', 'solution set']),
-            pdfCh('../assets/notes-pdf/icse/class-10/mathematics/ch05-quadratic-equations.pdf', 'Ch 5', 'Quadratic Equations (With Word Problems)', ['quadratic', 'discriminant', 'significant figure', 'word problem']),
+            pdfCh('../assets/notes-pdf/icse/class-10/mathematics/ch01-gst.pdf', 'Ch 1', 'Goods and Services Tax (GST)', ['gst', 'cgst', 'sgst', 'igst', 'input tax credit', 'tax', 'taxes']),
+            pdfCh('../assets/notes-pdf/icse/class-10/mathematics/ch02-banking.pdf', 'Ch 2', 'Banking (Recurring Deposit Accounts)', ['banking', 'recurring deposit', 'r.d.', 'maturity value', 'instalment']),
+            pdfCh('../assets/notes-pdf/icse/class-10/mathematics/ch03-shares-and-dividends.pdf', 'Ch 3', 'Shares and Dividends', ['share', 'shares', 'dividend', 'face value', 'market value', 'nominal value']),
+            pdfCh('../assets/notes-pdf/icse/class-10/mathematics/ch04-linear-inequations.pdf', 'Ch 4', 'Linear Inequations', ['inequation', 'number line', 'replacement set', 'solution set'], {
+              practiceUrl: '../assets/question-papers/icse/class-10/mathematics/inequations-quadratics-and-matrices-test.pdf'
+            }),
+            pdfCh('../assets/notes-pdf/icse/class-10/mathematics/ch05-quadratic-equations.pdf', 'Ch 5', 'Quadratic Equations (With Word Problems)', ['quadratic', 'discriminant', 'significant figure', 'word problem'], {
+              practiceUrl: '../assets/question-papers/icse/class-10/mathematics/inequations-quadratics-and-matrices-test.pdf'
+            }),
             pdfCh('../assets/notes-pdf/icse/class-10/mathematics/ch07-ratio-and-proportion.pdf', 'Ch 7', 'Ratio and Proportion', ['ratio', 'proportion', 'componendo', 'dividendo', 'mean proportional', 'continued proportion']),
             pdfCh('../assets/notes-pdf/icse/class-10/mathematics/ch08-remainder-and-factor-theorems.pdf', 'Ch 8', 'Remainder and Factor Theorems', ['remainder theorem', 'factor theorem', 'polynomial', 'cubic']),
-            pdfCh('../assets/notes-pdf/icse/class-10/mathematics/ch09-matrices.pdf', 'Ch 9', 'Matrices', ['matrix', 'matrices', 'identity matrix', 'matrix multiplication', 'order of matrix']),
-            pdfCh('../assets/notes-pdf/icse/class-10/mathematics/ch10-arithmetic-progression.pdf', 'Ch 10', 'Arithmetic Progression (A.P.)', ['arithmetic progression', 'a.p', 'common difference', 'nth term']),
-            pdfCh('../assets/notes-pdf/icse/class-10/mathematics/ch11-geometric-progression.pdf', 'Ch 11', 'Geometric Progression (G.P.)', ['geometric progression', 'g.p', 'common ratio']),
+            pdfCh('../assets/notes-pdf/icse/class-10/mathematics/ch09-matrices.pdf', 'Ch 9', 'Matrices', ['matrix', 'matrices', 'identity matrix', 'matrix multiplication', 'order of matrix'], {
+              practiceUrl: '../assets/question-papers/icse/class-10/mathematics/inequations-quadratics-and-matrices-test.pdf'
+            }),
+            pdfCh('../assets/notes-pdf/icse/class-10/mathematics/ch10-arithmetic-progression.pdf', 'Ch 10', 'Arithmetic Progression (A.P.)', ['arithmetic progression', 'a.p.', 'common difference', 'nth term']),
+            pdfCh('../assets/notes-pdf/icse/class-10/mathematics/ch11-geometric-progression.pdf', 'Ch 11', 'Geometric Progression (G.P.)', ['geometric progression', 'g.p.', 'common ratio']),
             pdfCh('../assets/notes-pdf/icse/class-10/mathematics/ch12-reflection.pdf', 'Ch 12', 'Reflection', ['reflection', 'invariant', 'origin', 'x-axis', 'y-axis']),
             pdfCh('../assets/notes-pdf/icse/class-10/mathematics/ch13-section-and-midpoint-formula.pdf', 'Ch 13', 'Section and Mid-Point Formula', ['section formula', 'mid-point', 'midpoint', 'centroid']),
             pdfCh('../assets/notes-pdf/icse/class-10/mathematics/ch14-equation-of-a-line.pdf', 'Ch 14', 'Equation of a Line', ['equation of a line', 'slope', 'gradient', 'inclination', 'intercept', 'perpendicular', 'parallel line']),
             pdfCh('../assets/notes-pdf/icse/class-10/mathematics/ch15-similarity.pdf', 'Ch 15', 'Similarity', ['similarity', 'similar triangle', 'bpt', 'scale factor', 'map and model']),
             pdfCh('../assets/notes-pdf/icse/class-10/mathematics/ch16-loci.pdf', 'Ch 16', 'Loci', ['locus', 'loci', 'equidistant', 'perpendicular bisector', 'angle bisector']),
-            pdfCh('../assets/notes-pdf/icse/class-10/mathematics/ch17-circles.pdf', 'Ch 17', 'Circles (Angle & Cyclic Properties)', ['cyclic quadrilateral', 'angle at centre', 'same segment', 'semicircle', 'circle propert']),
+            pdfCh('../assets/notes-pdf/icse/class-10/mathematics/ch17-circles.pdf', 'Ch 17', 'Circles (Angle & Cyclic Properties)', ['cyclic quadrilateral', 'angle at centre', 'same segment', 'semicircle', 'circle property', 'circle properties']),
             pdfCh('../assets/notes-pdf/icse/class-10/mathematics/ch18-tangents-and-intersecting-chords.pdf', 'Ch 18', 'Tangents and Intersecting Chords', ['tangent', 'alternate segment', 'intersecting chord']),
             pdfCh('../assets/notes-pdf/icse/class-10/mathematics/ch19-constructions.pdf', 'Ch 19', 'Constructions', ['construction', 'circumcircle', 'incircle']),
-            pdfCh('../assets/notes-pdf/icse/class-10/mathematics/ch20-cylinder-cone-and-sphere.pdf', 'Ch 20', 'Cylinder, Cone and Sphere', ['cylinder', 'cone', 'sphere', 'mensuration', 'volume', 'surface area', 'recasting']),
-            pdfCh('../assets/notes-pdf/icse/class-10/mathematics/ch21-trigonometrical-identities.pdf', 'Ch 21', 'Trigonometrical Identities', ['trigonometrical identit', 'trigonometric identit', 'trigonometry', 'sec', 'cosec', 'cot']),
-            pdfCh('../assets/notes-pdf/icse/class-10/mathematics/ch22-heights-and-distances.pdf', 'Ch 22', 'Heights and Distances', ['height', 'distance', 'elevation', 'depression', 'clinometer']),
+            pdfCh('../assets/notes-pdf/icse/class-10/mathematics/ch20-cylinder-cone-and-sphere.pdf', 'Ch 20', 'Cylinder, Cone and Sphere', ['cylinder', 'cone', 'cones', 'sphere', 'mensuration', 'volume', 'surface area', 'recasting']),
+            pdfCh('../assets/notes-pdf/icse/class-10/mathematics/ch21-trigonometrical-identities.pdf', 'Ch 21', 'Trigonometrical Identities', ['trigonometrical identity', 'trigonometrical identities', 'trigonometric identity', 'trigonometric identities', 'trigonometry', 'sec', 'cosec', 'cot']),
+            pdfCh('../assets/notes-pdf/icse/class-10/mathematics/ch22-heights-and-distances.pdf', 'Ch 22', 'Heights and Distances', ['heights and distances', 'height and distance', 'elevation', 'depression', 'clinometer']),
             pdfCh('../assets/notes-pdf/icse/class-10/mathematics/ch23-graphical-representation.pdf', 'Ch 23', 'Graphical Representation (Histograms & Ogives)', ['histogram', 'ogive', 'cumulative frequency', 'quartiles', 'interquartile']),
             pdfCh('../assets/notes-pdf/icse/class-10/mathematics/ch24-measures-of-central-tendency.pdf', 'Ch 24', 'Measures of Central Tendency', ['central tendency', 'mean', 'median', 'mode', 'step-deviation', 'short-cut']),
-            pdfCh('../assets/notes-pdf/icse/class-10/mathematics/ch25-probability.pdf', 'Ch 25', 'Probability', ['probability', 'die', 'dice', 'coin', 'cards'])
+            pdfCh('../assets/notes-pdf/icse/class-10/mathematics/ch25-probability.pdf', 'Ch 25', 'Probability', ['probability', 'die', 'dice', 'coin', 'coins', 'cards'])
           ]
         },
         physics: {
@@ -179,7 +197,7 @@ window.ASCEND_LEARNING_CATALOG = (() => {
             pdfCh('../assets/notes-pdf/icse/class-10/physics/ch04-refraction-and-total-internal-reflection.pdf', 'Ch 4', 'Refraction of Light at Plane Surfaces', ['refraction', 'refractive index', 'critical angle', 'total internal reflection', 'tir', 'prism', 'lateral displacement'], {
               practiceUrl: '../assets/question-papers/icse/class-10/physics/refraction-and-total-internal-reflection-test.pdf'
             }),
-            pdfCh('../assets/notes-pdf/icse/class-10/physics/ch05-refraction-through-a-lens.pdf', 'Ch 5', 'Refraction Through a Lens', ['lens', 'convex lens', 'concave lens', 'focal length', 'power of lens', 'magnifying glass']),
+            pdfCh('../assets/notes-pdf/icse/class-10/physics/ch05-refraction-through-a-lens.pdf', 'Ch 5', 'Refraction Through a Lens', ['lens', 'lenses', 'convex lens', 'concave lens', 'focal length', 'power of lens', 'magnifying glass']),
             pdfCh('../assets/notes-pdf/icse/class-10/physics/ch06-spectrum.pdf', 'Ch 6', 'Spectrum', ['spectrum', 'dispersion', 'electromagnetic', 'ultraviolet', 'infrared', 'scattering']),
             pdfCh('../assets/notes-pdf/icse/class-10/physics/ch07-sound.pdf', 'Ch 7', 'Sound', ['sound', 'echo', 'sonar', 'resonance', 'forced vibration', 'damped', 'pitch', 'loudness', 'timbre']),
             pdfCh('../assets/notes-pdf/icse/class-10/physics/ch08-current-electricity.pdf', 'Ch 8', 'Current Electricity', ['current electricity', 'ohm', 'emf', 'internal resistance', 'series', 'parallel', 'electrical energy', 'kilowatt']),
@@ -199,9 +217,10 @@ window.ASCEND_LEARNING_CATALOG = (() => {
           studyTip: 'Write balanced equations with conditions (temperature, catalyst, conc./dil.) and visible observations (precipitate colour, gas test).',
           chapters: [
             pdfCh('../assets/notes-pdf/icse/class-10/chemistry/ch02-chemical-bonding.pdf', 'Ch 2', 'Chemical Bonding', ['chemical bonding', 'electrovalent', 'ionic', 'covalent', 'coordinate bond', 'electron dot']),
-            pdfCh('../assets/notes-pdf/icse/class-10/chemistry/ch03-acids-bases-and-salts.pdf', 'Ch 3', 'Study of Acids, Bases and Salts', ['acid', 'base', 'salt', 'basicity', 'acidity', 'ph', 'neutralisation', 'titration']),
+            pdfCh('../assets/notes-pdf/icse/class-10/chemistry/ch03-acids-bases-and-salts.pdf', 'Ch 3', 'Study of Acids, Bases and Salts', ['acid', 'acids', 'base', 'bases', 'salt', 'salts', 'basicity', 'acidity', 'ph', 'neutralisation', 'titration']),
             pdfCh('../assets/notes-pdf/icse/class-10/chemistry/ch04-analytical-chemistry.pdf', 'Ch 4', 'Analytical Chemistry', ['analytical chemistry', 'naoh', 'nh4oh', 'ammonium hydroxide', 'sodium hydroxide', 'precipitate', 'amphoteric']),
             pdfCh('../assets/question-papers/icse/class-10/chemistry/organic-chemistry.pdf', 'Ch 12', 'Organic Chemistry (Practice & Quiz)', ['organic', 'alkane', 'alkene', 'alkyne', 'alcohol', 'carboxylic', 'iupac', 'isomer'], {
+              notesLabel: 'Paper PDF',
               quizUrl: '../assets/quizzes/icse/class-10/chemistry/organic-chemistry.html',
               practiceUrl: '../assets/question-papers/icse/class-10/chemistry/organic-chemistry.pdf'
             })
@@ -240,16 +259,87 @@ window.ASCEND_LEARNING_CATALOG = (() => {
             {label: 'Class 12 Question Papers', url: '../question-papers.html#cbse-12'}
           ],
           studyTip: 'Practise derivations with clean ray/circuit/field diagrams first, then time yourself on 3-mark and case-study numericals using official CBSE marking schemes.',
-          chapters: []
+          chapters: [
+            scopeCh('../assets/notes-pdf/cbse/class-12/physics-042-syllabus-and-marking-scheme.pdf', 'Ch 1', 'Electric Charges and Fields', ['electric charge', 'electric field', 'coulomb', 'gauss', 'electric flux', 'dipole', 'electrostatics'], {
+              practiceUrl: '../assets/question-papers/cbse/class-12/physics/ch01-electric-charges-and-fields-test.pdf',
+              practiceLabel: 'Unit Test',
+              keyUrl: '../assets/question-papers/cbse/class-12/physics/ch01-electric-charges-and-fields-solutions.pdf'
+            }),
+            scopeCh('../assets/notes-pdf/cbse/class-12/physics-042-syllabus-and-marking-scheme.pdf', 'Ch 2', 'Electrostatic Potential and Capacitance', ['electrostatic potential', 'capacitance', 'capacitor', 'equipotential', 'dielectric'], {
+              practiceUrl: '../assets/question-papers/cbse/class-12/physics/ch02-electrostatic-potential-and-capacitance-test.pdf',
+              practiceLabel: 'Unit Test',
+              keyUrl: '../assets/question-papers/cbse/class-12/physics/ch02-electrostatic-potential-and-capacitance-solutions.pdf'
+            }),
+            scopeCh('../assets/notes-pdf/cbse/class-12/physics-042-syllabus-and-marking-scheme.pdf', 'Ch 3', 'Current Electricity', ['current electricity', 'drift velocity', 'kirchhoff', 'wheatstone', 'internal resistance', 'mobility'], {
+              practiceUrl: '../physics/sample-papers/',
+              practiceLabel: 'Sample Papers'
+            }),
+            scopeCh('../assets/notes-pdf/cbse/class-12/physics-042-syllabus-and-marking-scheme.pdf', 'Ch 4', 'Moving Charges and Magnetism', ['moving charges', 'biot-savart', 'biot savart', 'ampere', 'galvanometer', 'lorentz'], {
+              practiceUrl: '../physics/sample-papers/',
+              practiceLabel: 'Sample Papers'
+            }),
+            scopeCh('../assets/notes-pdf/cbse/class-12/physics-042-syllabus-and-marking-scheme.pdf', 'Ch 5', 'Magnetism and Matter', ['magnetism and matter', 'diamagnetic', 'paramagnetic', 'ferromagnetic', 'bar magnet'], {
+              practiceUrl: '../physics/sample-papers/',
+              practiceLabel: 'Sample Papers'
+            }),
+            scopeCh('../assets/notes-pdf/cbse/class-12/physics-042-syllabus-and-marking-scheme.pdf', 'Ch 6', 'Electromagnetic Induction', ['electromagnetic induction', 'emi', 'faraday', 'lenz', 'motional emf', 'inductance', 'self-inductance', 'mutual inductance'], {
+              practiceUrl: '../physics/sample-papers/',
+              practiceLabel: 'Sample Papers'
+            }),
+            scopeCh('../assets/notes-pdf/cbse/class-12/physics-042-syllabus-and-marking-scheme.pdf', 'Ch 7', 'Alternating Current', ['alternating current', 'lcr', 'impedance', 'reactance', 'phasor', 'transformer', 'rms', 'power factor'], {
+              practiceUrl: '../physics/sample-papers/',
+              practiceLabel: 'Sample Papers'
+            }),
+            scopeCh('../assets/notes-pdf/cbse/class-12/physics-042-syllabus-and-marking-scheme.pdf', 'Ch 8', 'Electromagnetic Waves', ['electromagnetic wave', 'displacement current', 'em spectrum'], {
+              practiceUrl: '../physics/sample-papers/',
+              practiceLabel: 'Sample Papers'
+            }),
+            scopeCh('../assets/notes-pdf/cbse/class-12/physics-042-syllabus-and-marking-scheme.pdf', 'Ch 9', 'Ray Optics and Optical Instruments', ['ray optics', 'lens maker', 'total internal reflection', 'tir', 'optical fibre', 'microscope', 'telescope', 'prism'], {
+              practiceUrl: '../physics/sample-papers/',
+              practiceLabel: 'Sample Papers'
+            }),
+            scopeCh('../assets/notes-pdf/cbse/class-12/physics-042-syllabus-and-marking-scheme.pdf', 'Ch 10', 'Wave Optics', ['wave optics', 'huygens', 'wavefront', 'interference', 'young', 'diffraction', 'coherent'], {
+              practiceUrl: '../physics/sample-papers/',
+              practiceLabel: 'Sample Papers'
+            }),
+            scopeCh('../assets/notes-pdf/cbse/class-12/physics-042-syllabus-and-marking-scheme.pdf', 'Ch 11', 'Dual Nature of Radiation and Matter', ['dual nature', 'photoelectric', 'de broglie', 'photon', 'work function'], {
+              practiceUrl: '../physics/sample-papers/',
+              practiceLabel: 'Sample Papers'
+            }),
+            scopeCh('../assets/notes-pdf/cbse/class-12/physics-042-syllabus-and-marking-scheme.pdf', 'Ch 12', 'Atoms', ['rutherford', 'bohr', 'hydrogen spectrum', 'alpha scattering', 'atoms'], {
+              practiceUrl: '../physics/sample-papers/',
+              practiceLabel: 'Sample Papers'
+            }),
+            scopeCh('../assets/notes-pdf/cbse/class-12/physics-042-syllabus-and-marking-scheme.pdf', 'Ch 13', 'Nuclei', ['nuclei', 'mass defect', 'binding energy', 'nuclear fission', 'nuclear fusion', 'nuclear force'], {
+              practiceUrl: '../physics/sample-papers/',
+              practiceLabel: 'Sample Papers'
+            }),
+            scopeCh('../assets/notes-pdf/cbse/class-12/physics-042-syllabus-and-marking-scheme.pdf', 'Ch 14', 'Semiconductor Electronics', ['semiconductor', 'p-n junction', 'pn junction', 'diode', 'rectifier', 'energy band'], {
+              practiceUrl: '../physics/sample-papers/',
+              practiceLabel: 'Sample Papers'
+            })
+          ]
         },
         chemistry: {
           title: 'Chemistry',
           hubLinks: [
             {label: 'Essential Chemistry Basics & Formulas (PDF)', url: '../assets/notes-pdf/cbse/class-12/chemistry-essential-basics-and-formulas.pdf', primary: true},
-            {label: 'Chemistry Screening Test & Solutions', url: '../question-papers.html#cbse-12'}
+            {label: 'Screening Test Paper (PDF)', url: '../assets/question-papers/cbse/class-12/chemistry/diagnostic-screening-test.pdf'},
+            {label: 'Solved Answer Key (PDF)', url: '../assets/question-papers/cbse/class-12/chemistry/diagnostic-screening-test-solutions.pdf'}
           ],
           studyTip: 'Keep named organic reactions, reagents, Physical Chemistry formula units, and d/f-block reasoning questions on a 1-page weekly revision sheet.',
-          chapters: []
+          chapters: [
+            scopeCh('../assets/notes-pdf/cbse/class-12/chemistry-essential-basics-and-formulas.pdf', 'Ch 1', 'Solutions', ['solutions', 'molarity', 'molality', 'raoult', 'colligative', 'osmotic pressure', 'van\'t hoff'], {notesLabel: 'Formulas', practiceUrl: '../assets/question-papers/cbse/class-12/chemistry/diagnostic-screening-test.pdf', practiceLabel: 'Practice Test'}),
+            scopeCh('../assets/notes-pdf/cbse/class-12/chemistry-essential-basics-and-formulas.pdf', 'Ch 2', 'Electrochemistry', ['electrochemistry', 'nernst', 'galvanic', 'kohlrausch', 'conductance', 'faraday', 'electrolytic'], {notesLabel: 'Formulas', practiceUrl: '../assets/question-papers/cbse/class-12/chemistry/diagnostic-screening-test.pdf', practiceLabel: 'Practice Test'}),
+            scopeCh('../assets/notes-pdf/cbse/class-12/chemistry-essential-basics-and-formulas.pdf', 'Ch 3', 'Chemical Kinetics', ['chemical kinetics', 'rate law', 'order of reaction', 'half-life', 'arrhenius', 'activation energy'], {notesLabel: 'Formulas', practiceUrl: '../assets/question-papers/cbse/class-12/chemistry/diagnostic-screening-test.pdf', practiceLabel: 'Practice Test'}),
+            scopeCh('../assets/notes-pdf/cbse/class-12/chemistry-essential-basics-and-formulas.pdf', 'Ch 4', 'The d- and f-Block Elements', ['d-block', 'f-block', 'transition elements', 'lanthanoid', 'potassium dichromate', 'permanganate'], {notesLabel: 'Formulas', practiceUrl: '../assets/question-papers/cbse/class-12/chemistry/diagnostic-screening-test.pdf', practiceLabel: 'Practice Test'}),
+            scopeCh('../assets/notes-pdf/cbse/class-12/chemistry-essential-basics-and-formulas.pdf', 'Ch 5', 'Coordination Compounds', ['coordination compound', 'ligand', 'werner', 'crystal field', 'valence bond', 'chelate'], {notesLabel: 'Formulas', practiceUrl: '../assets/question-papers/cbse/class-12/chemistry/diagnostic-screening-test.pdf', practiceLabel: 'Practice Test'}),
+            scopeCh('../assets/notes-pdf/cbse/class-12/chemistry-essential-basics-and-formulas.pdf', 'Ch 6', 'Haloalkanes and Haloarenes', ['haloalkane', 'haloarene', 'sn1', 'sn2', 'chirality', 'grignard'], {notesLabel: 'Formulas', practiceUrl: '../assets/question-papers/cbse/class-12/chemistry/diagnostic-screening-test.pdf', practiceLabel: 'Practice Test'}),
+            scopeCh('../assets/notes-pdf/cbse/class-12/chemistry-essential-basics-and-formulas.pdf', 'Ch 7', 'Alcohols, Phenols and Ethers', ['alcohol', 'phenol', 'ether', 'reimer-tiemann', 'kolbe', 'williamson'], {notesLabel: 'Formulas', practiceUrl: '../assets/question-papers/cbse/class-12/chemistry/diagnostic-screening-test.pdf', practiceLabel: 'Practice Test'}),
+            scopeCh('../assets/notes-pdf/cbse/class-12/chemistry-essential-basics-and-formulas.pdf', 'Ch 8', 'Aldehydes, Ketones and Carboxylic Acids', ['aldehyde', 'ketone', 'carboxylic acid', 'aldol', 'cannizzaro', 'tollens', 'fehling'], {notesLabel: 'Formulas', practiceUrl: '../assets/question-papers/cbse/class-12/chemistry/diagnostic-screening-test.pdf', practiceLabel: 'Practice Test'}),
+            scopeCh('../assets/notes-pdf/cbse/class-12/chemistry-essential-basics-and-formulas.pdf', 'Ch 9', 'Amines', ['amine', 'diazonium', 'gabriel phthalimide', 'hoffmann bromamide', 'carbylamine', 'hinsberg'], {notesLabel: 'Formulas', practiceUrl: '../assets/question-papers/cbse/class-12/chemistry/diagnostic-screening-test.pdf', practiceLabel: 'Practice Test'}),
+            scopeCh('../assets/notes-pdf/cbse/class-12/chemistry-essential-basics-and-formulas.pdf', 'Ch 10', 'Biomolecules', ['biomolecule', 'carbohydrate', 'glucose', 'protein', 'peptide', 'nucleic acid', 'vitamin'], {notesLabel: 'Formulas', practiceUrl: '../assets/question-papers/cbse/class-12/chemistry/diagnostic-screening-test.pdf', practiceLabel: 'Practice Test'})
+          ]
         },
         mathematics: {
           title: 'Mathematics',
@@ -258,7 +348,21 @@ window.ASCEND_LEARNING_CATALOG = (() => {
             {label: 'Class 12 Practice Papers', url: '../question-papers.html#cbse-12'}
           ],
           studyTip: 'Write integration/differentiation rules and vector/3D direction ratios explicitly at each step to secure full CBSE method marks.',
-          chapters: []
+          chapters: [
+            scopeCh('../assets/notes-pdf/cbse/class-12/mathematics-041-syllabus-and-marking-scheme.pdf', 'Ch 1', 'Relations and Functions', ['equivalence relation', 'reflexive', 'symmetric', 'transitive', 'bijective', 'one-one', 'onto']),
+            scopeCh('../assets/notes-pdf/cbse/class-12/mathematics-041-syllabus-and-marking-scheme.pdf', 'Ch 2', 'Inverse Trigonometric Functions', ['inverse trigonometric', 'principal value']),
+            scopeCh('../assets/notes-pdf/cbse/class-12/mathematics-041-syllabus-and-marking-scheme.pdf', 'Ch 3', 'Matrices', ['matrix', 'matrices', 'symmetric matrix', 'skew-symmetric', 'invertible']),
+            scopeCh('../assets/notes-pdf/cbse/class-12/mathematics-041-syllabus-and-marking-scheme.pdf', 'Ch 4', 'Determinants', ['determinant', 'cofactor', 'adjoint', 'matrix method']),
+            scopeCh('../assets/notes-pdf/cbse/class-12/mathematics-041-syllabus-and-marking-scheme.pdf', 'Ch 5', 'Continuity and Differentiability', ['continuity', 'differentiability', 'chain rule', 'logarithmic differentiation', 'parametric']),
+            scopeCh('../assets/notes-pdf/cbse/class-12/mathematics-041-syllabus-and-marking-scheme.pdf', 'Ch 6', 'Applications of Derivatives', ['rate of change', 'increasing', 'decreasing', 'maxima', 'minima', 'second derivative']),
+            scopeCh('../assets/notes-pdf/cbse/class-12/mathematics-041-syllabus-and-marking-scheme.pdf', 'Ch 7', 'Integrals', ['integral', 'integration', 'partial fraction', 'integration by parts', 'definite integral']),
+            scopeCh('../assets/notes-pdf/cbse/class-12/mathematics-041-syllabus-and-marking-scheme.pdf', 'Ch 8', 'Application of the Integrals', ['application of integral', 'area under curve', 'bounded area']),
+            scopeCh('../assets/notes-pdf/cbse/class-12/mathematics-041-syllabus-and-marking-scheme.pdf', 'Ch 9', 'Differential Equations', ['differential equation', 'order and degree', 'variable separable', 'integrating factor']),
+            scopeCh('../assets/notes-pdf/cbse/class-12/mathematics-041-syllabus-and-marking-scheme.pdf', 'Ch 10', 'Vector Algebra', ['vector algebra', 'dot product', 'cross product', 'projection', 'unit vector']),
+            scopeCh('../assets/notes-pdf/cbse/class-12/mathematics-041-syllabus-and-marking-scheme.pdf', 'Ch 11', 'Three-Dimensional Geometry', ['3d geometry', 'three-dimensional', 'direction cosine', 'direction ratio', 'skew lines', 'shortest distance']),
+            scopeCh('../assets/notes-pdf/cbse/class-12/mathematics-041-syllabus-and-marking-scheme.pdf', 'Ch 12', 'Linear Programming', ['linear programming', 'lpp', 'feasible region', 'corner point', 'objective function']),
+            scopeCh('../assets/notes-pdf/cbse/class-12/mathematics-041-syllabus-and-marking-scheme.pdf', 'Ch 13', 'Probability', ['conditional probability', 'bayes', 'total probability', 'independent events'])
+          ]
         },
         biology: {
           title: 'Biology',
@@ -352,7 +456,24 @@ window.ASCEND_LEARNING_CATALOG = (() => {
             {label: 'Class 9 Question Papers', url: '../question-papers.html#cbse-9'}
           ],
           studyTip: 'Practise geometric proofs and algebraic identities neatly step by step every day.',
-          chapters: []
+          chapters: [
+            pdfCh('../assets/notes-pdf/cbse/class-9/mathematics/ch01-use-of-coordinates.pdf', 'Ch 1', 'Orienting Yourself: The Use of Coordinates', ['coordinate', 'cartesian', 'quadrant', 'abscissa', 'ordinate']),
+            pdfCh('../assets/notes-pdf/cbse/class-9/mathematics/ch02-linear-polynomials.pdf', 'Ch 2', 'Introduction to Linear Polynomials', ['linear polynomial', 'polynomial', 'zero of polynomial'], {
+              practiceUrl: '../assets/question-papers/cbse/class-9/mathematics/linear-polynomials-and-numbers-test.pdf'
+            }),
+            pdfCh('../assets/notes-pdf/cbse/class-9/mathematics/ch03-world-of-numbers.pdf', 'Ch 3', 'The World of Numbers', ['world of numbers', 'rational', 'irrational', 'real number', 'number line', 'surds'], {
+              practiceUrl: '../assets/question-papers/cbse/class-9/mathematics/linear-polynomials-and-numbers-test.pdf'
+            }),
+            pdfCh('../assets/notes-pdf/cbse/class-9/mathematics/ch04-algebraic-identities.pdf', 'Ch 4', 'Exploring Algebraic Identities', ['algebraic identity', 'algebraic identities', 'factorisation', 'expansion']),
+            pdfCh('../assets/notes-pdf/cbse/class-9/mathematics/ch05-periodic-patterns.pdf', 'Ch 5', 'Periodic & Circular Patterns', ['periodic pattern', 'circular pattern', 'circle', 'symmetry']),
+            pdfCh('../assets/notes-pdf/cbse/class-9/mathematics/ch06-perimeter-and-area.pdf', 'Ch 6', 'Measuring Space: Perimeter and Area', ['perimeter', 'area', 'heron', 'mensuration']),
+            pdfCh('../assets/notes-pdf/cbse/class-9/mathematics/ch07-introduction-to-probability.pdf', 'Ch 7', 'Introduction to Probability', ['probability', 'empirical probability', 'coin', 'dice']),
+            pdfCh('../assets/notes-pdf/cbse/class-9/mathematics/ch08-sequences-and-progressions.pdf', 'Ch 8', 'Exploring Sequences and Progressions', ['sequence', 'progression', 'pattern']),
+            pdfCh('../assets/notes-pdf/cbse/class-9/mathematics/ch09-propositions-and-converses.pdf', 'Ch 9', 'Propositions and Their Converses', ['proposition', 'converse', 'proof', 'theorem', 'deductive']),
+            pdfCh('../assets/notes-pdf/cbse/class-9/mathematics/ch10-understanding-data.pdf', 'Ch 10', 'Understanding Data', ['understanding data', 'statistics', 'bar graph', 'histogram', 'frequency polygon', 'mean', 'median']),
+            pdfCh('../assets/notes-pdf/cbse/class-9/mathematics/ch11-world-of-algorithms.pdf', 'Ch 11', 'The World of Algorithms', ['algorithm', 'flowchart', 'stepwise']),
+            pdfCh('../assets/notes-pdf/cbse/class-9/mathematics/ch12-quadrilaterals.pdf', 'Ch 12', 'Quadrilaterals', ['quadrilateral', 'parallelogram', 'rhombus', 'midpoint theorem'])
+          ]
         },
         science: {
           title: 'Science',
@@ -362,7 +483,21 @@ window.ASCEND_LEARNING_CATALOG = (() => {
             {label: 'Class 9 Question Papers', url: '../question-papers.html#cbse-9'}
           ],
           studyTip: 'Connect definitions, SI units, and labelled diagrams together while revising each Science chapter.',
-          chapters: []
+          chapters: [
+            pdfCh('../assets/notes-pdf/cbse/class-9/science/ch01-entering-secondary-science.pdf', 'Ch 1', 'Entering Secondary Science', ['measurement', 'scientific method', 'si unit']),
+            pdfCh('../assets/notes-pdf/cbse/class-9/science/ch02-cell-building-block-of-life.pdf', 'Ch 2', 'Cell: The Building Block of Life', ['cell', 'cells', 'organelle', 'mitochondria', 'nucleus', 'osmosis', 'plasma membrane']),
+            pdfCh('../assets/notes-pdf/cbse/class-9/science/ch03-tissues-in-action.pdf', 'Ch 3', 'Tissues in Action', ['tissue', 'meristematic', 'xylem', 'phloem', 'epithelial', 'muscular']),
+            pdfCh('../assets/notes-pdf/cbse/class-9/science/ch04-describing-motion.pdf', 'Ch 4', 'Describing Motion Around Us', ['describing motion', 'velocity', 'acceleration', 'distance-time', 'equations of motion']),
+            pdfCh('../assets/notes-pdf/cbse/class-9/science/ch05-mixtures-and-separation.pdf', 'Ch 5', 'Exploring Mixtures and Separation', ['mixture', 'colloid', 'suspension', 'solution', 'chromatography', 'distillation']),
+            pdfCh('../assets/notes-pdf/cbse/class-9/science/ch06-forces-and-motion.pdf', 'Ch 6', 'How Forces Affect Motion', ['force', 'newton', 'inertia', 'momentum', 'gravitation', 'buoyancy', 'archimedes']),
+            pdfCh('../assets/notes-pdf/cbse/class-9/science/ch07-work-energy-and-machines.pdf', 'Ch 7', 'Work, Energy and Simple Machines', ['work', 'energy', 'kinetic energy', 'potential energy', 'power', 'simple machine']),
+            pdfCh('../assets/notes-pdf/cbse/class-9/science/ch08-journey-inside-the-atom.pdf', 'Ch 8', 'Journey Inside the Atom', ['inside the atom', 'electron', 'proton', 'neutron', 'bohr', 'isotope', 'isobar', 'valency']),
+            pdfCh('../assets/notes-pdf/cbse/class-9/science/ch09-atomic-foundations-of-matter.pdf', 'Ch 9', 'Atomic Foundations of Matter', ['atomic foundation', 'mole', 'molecular mass', 'chemical formula', 'conservation of mass']),
+            pdfCh('../assets/notes-pdf/cbse/class-9/science/ch10-sound-waves.pdf', 'Ch 10', 'Sound Waves: Characteristics & Applications', ['sound', 'wave', 'frequency', 'wavelength', 'echo', 'ultrasound']),
+            pdfCh('../assets/notes-pdf/cbse/class-9/science/ch11-reproduction.pdf', 'Ch 11', 'Reproduction: How Life Continues', ['reproduction', 'pollination', 'gamete', 'asexual']),
+            pdfCh('../assets/notes-pdf/cbse/class-9/science/ch12-diversity-and-classification.pdf', 'Ch 12', 'Patterns in Life: Diversity & Classification', ['diversity', 'classification', 'taxonomy', 'kingdom', 'binomial nomenclature']),
+            pdfCh('../assets/notes-pdf/cbse/class-9/science/ch13-earth-as-a-system.pdf', 'Ch 13', 'Earth as a System', ['earth as a system', 'biogeochemical', 'water cycle', 'carbon cycle', 'nitrogen cycle', 'atmosphere'])
+          ]
         }
       }
     },
@@ -397,7 +532,12 @@ window.ASCEND_LEARNING_CATALOG = (() => {
             {label: 'Interactive Maths Quizzes', url: '../quizzes.html#icse'}
           ],
           studyTip: 'Master identities, exponents, and step-by-step working early for smooth ICSE Class 9 & 10 preparation.',
-          chapters: []
+          chapters: [
+            pdfCh('../assets/notes-pdf/icse/class-8/mathematics/ch01-rational-numbers.pdf', 'Ch 1', 'Rational Numbers', ['rational number']),
+            pdfCh('../assets/notes-pdf/icse/class-8/mathematics/ch02-exponents-and-powers.pdf', 'Ch 2', 'Exponents and Powers', ['exponent', 'power', 'laws of exponents']),
+            pdfCh('../assets/notes-pdf/icse/class-8/mathematics/ch03-squares-and-square-roots.pdf', 'Ch 3', 'Squares and Square Roots', ['square root', 'perfect square']),
+            pdfCh('../assets/notes-pdf/icse/class-8/mathematics/ch04-cubes-and-cube-roots.pdf', 'Ch 4', 'Cubes and Cube Roots', ['cube root', 'perfect cube'])
+          ]
         },
         physics: {
           title: 'Physics',
@@ -407,7 +547,12 @@ window.ASCEND_LEARNING_CATALOG = (() => {
             {label: 'Interactive Physics Quizzes', url: '../quizzes.html#icse'}
           ],
           studyTip: 'Review ray diagrams, SI units, and short conceptual reasoning questions weekly.',
-          chapters: []
+          chapters: [
+            pdfCh('../assets/notes-pdf/icse/class-8/physics/ch01-matter.pdf', 'Ch 1', 'Matter', ['kinetic theory', 'states of matter']),
+            pdfCh('../assets/notes-pdf/icse/class-8/physics/ch02-physical-quantities-and-measurement.pdf', 'Ch 2', 'Physical Quantities and Measurement', ['density', 'relative density', 'eureka']),
+            pdfCh('../assets/notes-pdf/icse/class-8/physics/ch03-force-and-pressure.pdf', 'Ch 3', 'Force and Pressure', ['pressure', 'moment of force', 'atmospheric pressure']),
+            pdfCh('../assets/notes-pdf/icse/class-8/physics/ch04-energy.pdf', 'Ch 4', 'Energy', ['kinetic energy', 'potential energy', 'power'])
+          ]
         },
         chemistry: {
           title: 'Chemistry',
@@ -425,7 +570,11 @@ window.ASCEND_LEARNING_CATALOG = (() => {
             {label: 'Control & Coordination Quiz', url: '../assets/quizzes/icse/class-8/biology/control-and-coordination.html'}
           ],
           studyTip: 'Pair neat labelled diagrams with concise point-wise definitions.',
-          chapters: []
+          chapters: [
+            pdfCh('../assets/notes-pdf/icse/class-8/biology/01-human-body-systems.pdf', 'Ch 1', 'Human Body Systems', ['circulatory', 'nervous system', 'endocrine']),
+            pdfCh('../assets/notes-pdf/icse/class-8/biology/02-health-and-hygiene.pdf', 'Ch 2', 'Health and Hygiene', ['disease', 'vaccination', 'first aid', 'hygiene']),
+            pdfCh('../assets/notes-pdf/icse/class-8/biology/03-ecosystems.pdf', 'Ch 3', 'Ecosystems', ['ecosystem', 'food web', 'biotic', 'abiotic'])
+          ]
         }
       }
     }
@@ -459,13 +608,18 @@ window.ASCEND_LEARNING_CATALOG = (() => {
       cObj && cObj.name
     ].filter(Boolean).join(' ').toLowerCase();
 
+    if (!hay) return '';
+    // Guardrails: never map another board or class onto CBSE/ICSE board syllabi
+    if (/\bigcse\b|\bcambridge\b|\bib\b/.test(hay)) return '';
     if (/\bneet\b/.test(hay)) return 'neet';
-    const isIcse = /\bicse\b|\bcisce\b|\bisc\b/.test(hay);
-    if (/\b12\b|\bxii\b|\b11\b|\bxi\b/.test(hay)) return isIcse ? 'cbse-12' : 'cbse-12';
+    if (/\bisc\b/.test(hay)) return '';
+    const isIcse = /\bicse\b|\bcisce\b/.test(hay);
+    if (/\b11\b|\bxi\b/.test(hay)) return '';
+    if (/\b12\b|\bxii\b/.test(hay)) return isIcse ? '' : 'cbse-12';
     if (/\b10\b|\bx\b/.test(hay)) return isIcse ? 'icse-10' : 'cbse-10';
-    if (/\b9\b|\bix\b/.test(hay)) return 'cbse-9';
+    if (/\b9\b|\bix\b/.test(hay)) return isIcse ? '' : 'cbse-9';
     if (/\b8\b|\bviii\b/.test(hay)) return isIcse ? 'icse-8' : 'cbse-8';
-    if (/\b7\b|\bvii\b|\b6\b|\bvi\b/.test(hay)) return 'cbse-8';
+    if (/\b7\b|\bvii\b|\b6\b|\bvi\b/.test(hay)) return isIcse ? '' : 'cbse-8';
     return '';
   }
 
@@ -497,9 +651,29 @@ window.ASCEND_LEARNING_CATALOG = (() => {
     return out;
   }
 
+  function escapeRegExp(str) {
+    return String(str || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  }
+
+  function keywordMatchesText(lowText, rawKw) {
+    const k = String(rawKw || '').toLowerCase().trim();
+    if (!k) return false;
+    // Dotted abbreviations like a.p., g.p., r.d.
+    if (/^[a-z]\.[a-z]\.?$/.test(k)) {
+      const letters = k.replace(/\./g, '');
+      const abbrRe = new RegExp('(?:^|[^a-z0-9])' + letters[0] + '\\.' + letters[1] + '\\.?(?=$|[^a-z0-9])', 'i');
+      return abbrRe.test(lowText);
+    }
+    const escaped = escapeRegExp(k);
+    // Strict non-alphanumeric boundaries prevent 'ph' in 'Physics', 'tan' in 'Standard', 'mode' in 'Model', 'sec' in 'Section'
+    const suffix = k.length >= 5 && /[a-z]$/.test(k) ? '(?:s|es)?' : '';
+    const re = new RegExp('(?:^|[^a-z0-9])' + escaped + suffix + '(?=$|[^a-z0-9])', 'i');
+    return re.test(lowText);
+  }
+
   function matchChapterByText(boardKey, subjKey, rawText) {
     const text = String(rawText || '').toLowerCase().trim();
-    if (!text || text.length < 3) return null;
+    if (!text || text.length < 2) return null;
     const grp = CATALOG[boardKey];
     if (!grp || !grp.subjects) return null;
 
@@ -515,11 +689,10 @@ window.ASCEND_LEARNING_CATALOG = (() => {
       if (!sEntry || !Array.isArray(sEntry.chapters)) return;
       sEntry.chapters.forEach(ch => {
         let score = 0;
-        const titleLow = ch.title.toLowerCase();
-        if (text.indexOf(titleLow) !== -1) score += 10;
+        if (keywordMatchesText(text, ch.title)) score += 10;
         (ch.keywords || []).forEach(kw => {
-          const k = kw.toLowerCase();
-          if (text.indexOf(k) !== -1) {
+          const k = String(kw || '').toLowerCase().trim();
+          if (keywordMatchesText(text, k)) {
             score += Math.max(2, Math.min(6, Math.ceil(k.length / 4)));
           }
         });
@@ -533,6 +706,18 @@ window.ASCEND_LEARNING_CATALOG = (() => {
     return bestScore >= 2 ? best : null;
   }
 
+  function isPraiseOnlyRemark(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return false;
+    if (/\b(but|however|though|although|yet|need|needs|revise|practise|practice|focus|watch|avoid|check|missing|missed|forgot|work on|careful|improve on|incomplete|weak|slip|error|mistake)\b/i.test(s)) {
+      return false;
+    }
+    if (/^(good|very good|great|excellent|well done|superb|outstanding|brilliant|nice|neat|very neat|clean|strong|impressive|steady|consistent|better|much better|keep it up|keep going|proud of you)(\s+[a-z]+){0,4}[!.\s]*$/i.test(s)) {
+      return true;
+    }
+    return false;
+  }
+
   const TEACHER_QUICK_REMARKS = [
     'Good improvement',
     'Strong conceptual clarity',
@@ -543,13 +728,47 @@ window.ASCEND_LEARNING_CATALOG = (() => {
     'Complete missed lesson notes'
   ];
 
+  const POST_TEST_SLIP_REASONS = [
+    {
+      id: 'concept',
+      label: 'Concept gap',
+      tip: 'Re-read the matched chapter summary and write 3 core definitions or laws from memory before trying another paper.'
+    },
+    {
+      id: 'formula',
+      label: 'Formula / sign slip',
+      tip: 'Write the governing formula on line 1 before substituting numbers, and re-check signs and powers before boxing the answer.'
+    },
+    {
+      id: 'steps',
+      label: 'Missing steps / units / diagram',
+      tip: 'Board examiners award ½-mark step credit — include formula, neat pencil diagram with arrows/labels, and the final SI unit.'
+    },
+    {
+      id: 'time',
+      label: 'Ran out of time',
+      tip: 'Practise two 20-minute timed sets on paper this week so routine 2-mark and 3-mark steps become automatic.'
+    }
+  ];
+
+  const EXAM_SCHEDULE_2027 = {
+    wccWeeklyTestDays: [1, 6], // Monday & Saturday
+    wccMockStartIso: '2027-02-04',
+    wccMockEndIso: '2027-02-08',
+    wccSessionEndIso: '2027-02-10'
+  };
+
   return {
-    version: 1,
+    version: 2,
     CATALOG: CATALOG,
     TEACHER_QUICK_REMARKS: TEACHER_QUICK_REMARKS,
+    POST_TEST_SLIP_REASONS: POST_TEST_SLIP_REASONS,
+    EXAM_SCHEDULE_2027: EXAM_SCHEDULE_2027,
     normalizeSubjectKey: normalizeSubjectKey,
     detectBoardClassKey: detectBoardClassKey,
     extractStudentSubjects: extractStudentSubjects,
-    matchChapterByText: matchChapterByText
+    keywordMatchesText: keywordMatchesText,
+    matchChapterByText: matchChapterByText,
+    isPraiseOnlyRemark: isPraiseOnlyRemark
   };
 })();
